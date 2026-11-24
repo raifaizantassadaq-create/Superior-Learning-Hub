@@ -1,0 +1,6 @@
+{
+  "name": "Learning Hub",
+  "description": "Modern academic workspace for university and college students featuring an AI study assistant, smart planner, practice quiz generator, peer chat, community exchange, and campus opportunities.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

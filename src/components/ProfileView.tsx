@@ -1,0 +1,351 @@
+import { useState, type FormEvent } from 'react';
+import { Award, CheckCircle2, CreditCard, Lock, Mail, Star } from 'lucide-react';
+import type { BadgeItem, FeedbackSubmission, StudentProfile } from '../types';
+import { Avatar } from './Avatar';
+
+interface ProfileViewProps {
+  profile: StudentProfile;
+  badges: BadgeItem[];
+  onUpdateProfile: (patch: Partial<StudentProfile>) => void;
+  onOpenProModal: () => void;
+  onSubmitFeedback: (
+    item: Omit<FeedbackSubmission, 'id' | 'createdAt' | 'status' | 'senderName' | 'senderUsername'>
+  ) => void;
+}
+
+export function ProfileView({
+  profile,
+  badges,
+  onUpdateProfile,
+  onOpenProModal,
+  onSubmitFeedback,
+}: ProfileViewProps) {
+  const [subTab, setSubTab] = useState<'profile' | 'feedback'>('profile');
+  const [editingBio, setEditingBio] = useState(false);
+  const [bioDraft, setBioDraft] = useState(profile.bio);
+
+  const [fbCategory, setFbCategory] =
+    useState<FeedbackSubmission['category']>('Feature Request');
+  const [fbSubject, setFbSubject] = useState('');
+  const [fbMessage, setFbMessage] = useState('');
+  const [fbRating, setFbRating] = useState(5);
+  const [fbSubmittedNotice, setFbSubmittedNotice] = useState(false);
+
+  const earnedCount = badges.filter((b) => b.earned).length;
+
+  const handleSaveBio = () => {
+    onUpdateProfile({ bio: bioDraft.trim() || profile.bio });
+    setEditingBio(false);
+  };
+
+  const handleFeedbackSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!fbSubject.trim() || !fbMessage.trim()) return;
+    onSubmitFeedback({
+      category: fbCategory,
+      subject: fbSubject.trim(),
+      message: fbMessage.trim(),
+      rating: fbRating,
+    });
+    setFbSubject('');
+    setFbMessage('');
+    setFbRating(5);
+    setFbSubmittedNotice(true);
+    setTimeout(() => setFbSubmittedNotice(false), 3500);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
+            Student Profile, Badges & Pro
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Customize your academic @username portfolio, track achievement milestones, or manage
+            your Superior Pro plan.
+          </p>
+        </div>
+
+        <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg shrink-0">
+          <button
+            type="button"
+            onClick={() => setSubTab('profile')}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              subTab === 'profile'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Profile & Badges
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('feedback')}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              subTab === 'feedback'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Feedback & Suggestions
+          </button>
+        </div>
+      </div>
+
+      {subTab === 'profile' ? (
+        <div className="space-y-6">
+          <section className="bg-white border border-[#E2E8F0] rounded-xl p-6 flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+            <div className="flex flex-col sm:flex-row items-start gap-5 flex-1">
+              <Avatar src={profile.avatar} name={profile.fullName} size="xl" />
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <h2 className="font-display text-xl font-semibold text-slate-900">
+                    {profile.fullName}
+                  </h2>
+                  <span className="font-mono text-sm font-medium text-[#4338CA]">
+                    {profile.username}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  {profile.university} · {profile.year} · {profile.email}
+                </p>
+
+                {editingBio ? (
+                  <div className="mt-3 space-y-2 max-w-xl">
+                    <textarea
+                      rows={3}
+                      value={bioDraft}
+                      onChange={(e) => setBioDraft(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-lg focus:border-[#4338CA] focus:outline-none resize-none"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleSaveBio}
+                        className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#4338CA] rounded-lg hover:bg-indigo-800"
+                      >
+                        Save Bio
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBioDraft(profile.bio);
+                          setEditingBio(false);
+                        }}
+                        className="px-3.5 py-1.5 text-xs font-medium text-slate-600 border border-[#E2E8F0] rounded-lg hover:bg-slate-50"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-3 max-w-xl">
+                    <p className="text-sm text-slate-600 leading-relaxed">{profile.bio}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBioDraft(profile.bio);
+                        setEditingBio(true);
+                      }}
+                      className="text-xs font-medium text-[#4338CA] hover:text-indigo-800 mt-2"
+                    >
+                      Edit bio
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="lg:w-72 border-t lg:border-t-0 lg:border-l border-slate-100 pt-5 lg:pt-0 lg:pl-6 flex flex-col justify-between gap-4 shrink-0">
+              <div>
+                <p className="text-xs text-slate-500">Current Membership</p>
+                <p className="font-display text-lg font-semibold text-slate-900 mt-0.5">
+                  {profile.plan}
+                </p>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  {profile.plan === 'Superior Pro'
+                    ? 'Unlimited Gemini tutoring, extended exam quizzes, and HD group video calls unlocked.'
+                    : 'Upgrade for unlimited Gemini study tutoring, extended quiz decks, and 50 GB PDF sharing.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenProModal}
+                className="w-full py-2.5 px-4 bg-[#4338CA] hover:bg-indigo-800 text-white text-sm font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+              >
+                <CreditCard className="w-4 h-4" />
+                {profile.plan === 'Superior Pro' ? 'Manage Pro Plan' : 'Upgrade to Pro'}
+              </button>
+            </div>
+          </section>
+
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-semibold text-slate-900">
+                Earned Digital Badges & Milestones
+              </h2>
+              <span className="text-xs text-slate-500 tabular-nums">
+                {earnedCount} of {badges.length} unlocked
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {badges.map((badge) => (
+                <div
+                  key={badge.id}
+                  className={`bg-white border rounded-xl p-5 flex items-start gap-4 ${
+                    badge.earned ? 'border-[#E2E8F0]' : 'border-slate-200/60 opacity-80'
+                  }`}
+                >
+                  <div
+                    className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                      badge.earned
+                        ? 'bg-indigo-50 text-[#4338CA]'
+                        : 'bg-slate-100 text-slate-400'
+                    }`}
+                  >
+                    {badge.earned ? <Award className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-semibold text-slate-900">{badge.title}</h3>
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                      {badge.description}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-2.5 font-mono tabular-nums">
+                      {badge.earned
+                        ? `Unlocked ${badge.earnedDate}`
+                        : `Progress: ${badge.progress}`}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <section className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl p-6">
+            <h2 className="font-display text-lg font-semibold text-slate-900">
+              Submit Student Feedback or Feature Idea
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Submissions appear immediately inside the Admin Management Feedback Inbox.
+            </p>
+
+            {fbSubmittedNotice && (
+              <div
+                role="status"
+                className="mt-4 px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 flex items-center gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Thank you! Your feedback has been logged in the Admin Feedback Inbox.</span>
+              </div>
+            )}
+
+            <form onSubmit={handleFeedbackSubmit} className="mt-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    Category
+                  </label>
+                  <select
+                    value={fbCategory}
+                    onChange={(e) =>
+                      setFbCategory(e.target.value as FeedbackSubmission['category'])
+                    }
+                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:border-[#4338CA] focus:outline-none"
+                  >
+                    <option value="Feature Request">Feature Request</option>
+                    <option value="Academic Content">Academic Content</option>
+                    <option value="Bug Report">Bug Report</option>
+                    <option value="General">General Support</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    Experience Rating
+                  </label>
+                  <div className="flex items-center gap-1.5 h-[42px]">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        aria-label={`Rate ${star} out of 5`}
+                        onClick={() => setFbRating(star)}
+                        className="p-1 text-amber-500 hover:scale-105 transition-transform"
+                      >
+                        <Star
+                          className={`w-5 h-5 ${
+                            star <= fbRating ? 'fill-amber-400 text-amber-500' : 'text-slate-300'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">Subject</label>
+                <input
+                  type="text"
+                  required
+                  value={fbSubject}
+                  onChange={(e) => setFbSubject(e.target.value)}
+                  placeholder="Brief summary of your suggestion"
+                  className="w-full px-3.5 py-2.5 text-sm border border-[#E2E8F0] rounded-lg focus:border-[#4338CA] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">Message</label>
+                <textarea
+                  required
+                  rows={5}
+                  value={fbMessage}
+                  onChange={(e) => setFbMessage(e.target.value)}
+                  placeholder="Share details so our campus engineering team can review..."
+                  className="w-full px-3.5 py-2.5 text-sm border border-[#E2E8F0] rounded-lg focus:border-[#4338CA] focus:outline-none resize-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="px-5 py-2.5 bg-[#4338CA] hover:bg-indigo-800 text-white text-sm font-medium rounded-lg transition-colors"
+              >
+                Submit Feedback
+              </button>
+            </form>
+          </section>
+
+          <aside className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <Mail className="w-4 h-4 text-[#4338CA]" />
+              <h3 className="font-display text-base font-semibold text-slate-900">
+                Campus Support Desk
+              </h3>
+            </div>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Need assistance verifying your department email, restoring deleted lecture notes, or
+              reporting a moderation issue? Our team responds within one business day.
+            </p>
+            <div className="pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-600">
+              <p>
+                <strong className="text-slate-900">Email:</strong> support@superiorlearninghub.edu
+              </p>
+              <p>
+                <strong className="text-slate-900">Hours:</strong> Mon–Fri · 9:00 AM – 6:00 PM
+              </p>
+              <p>
+                <strong className="text-slate-900">Your Handle:</strong>{' '}
+                <span className="font-mono text-[#4338CA]">{profile.username}</span>
+              </p>
+            </div>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
