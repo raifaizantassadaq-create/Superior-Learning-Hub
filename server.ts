@@ -281,6 +281,7 @@ interface ChatTurnInput {
 interface StudyContextInput {
   mode?: 'ask' | 'summarize' | 'explain' | 'exam-prep';
   speed?: 'standard' | 'fast';
+  voiceLanguage?: 'auto' | 'ur' | 'en';
   course?: string;
   notes?: string;
 }
@@ -325,15 +326,18 @@ function buildChatRequestPayload(body: {
         if (inlineAllowedIndices.has(idx)) {
           for (const att of attachments) {
             if (!att || typeof att.mimeType !== 'string') continue;
+            const cleanMimeType = att.mimeType.split(';')[0].trim().toLowerCase();
             const safeName = typeof att.name === 'string' ? att.name.slice(0, 120) : 'attachment';
             if (
-              (att.mimeType.startsWith('image/') || att.mimeType === 'application/pdf') &&
+              (cleanMimeType.startsWith('image/') ||
+                cleanMimeType.startsWith('audio/') ||
+                cleanMimeType === 'application/pdf') &&
               typeof att.base64Data === 'string' &&
               att.base64Data.length > 0
             ) {
               parts.push({
                 inlineData: {
-                  mimeType: att.mimeType,
+                  mimeType: cleanMimeType,
                   data: att.base64Data,
                 },
               });
@@ -344,19 +348,47 @@ function buildChatRequestPayload(body: {
             }
           }
         } else {
+          const hasAudio = attachments.some(
+            (att) => typeof att?.mimeType === 'string' && att.mimeType.startsWith('audio/')
+          );
           const names = attachments
             .map((att) => (typeof att?.name === 'string' ? att.name : 'file'))
             .join(', ');
-          parts.push({ text: `[Previously attached study materials: ${names}]` });
+          parts.push({
+            text: hasAudio
+              ? `[Previously sent voice note and attachments: ${names}]`
+              : `[Previously attached study materials: ${names}]`,
+          });
         }
       }
+
+      const hasAudioAttachment = attachments.some(
+        (att) => typeof att?.mimeType === 'string' && att.mimeType.toLowerCase().startsWith('audio/')
+      );
+      const hasVisualOrDocAttachment = attachments.some(
+        (att) =>
+          typeof att?.mimeType === 'string' &&
+          (att.mimeType.toLowerCase().startsWith('image/') ||
+            att.mimeType.toLowerCase() === 'application/pdf' ||
+            Boolean(att.textContent))
+      );
 
       if (cleanText.length > 0) {
         parts.push({ text: cleanText });
       } else if (parts.length > 0) {
-        parts.push({
-          text: 'Please analyze the attached study material and explain or summarize the key concepts clearly.',
-        });
+        if (hasAudioAttachment && hasVisualOrDocAttachment) {
+          parts.push({
+            text: "Listen carefully to the student's voice message (Urdu, Roman Urdu, or English) and answer their question using the attached study image/file as context.",
+          });
+        } else if (hasAudioAttachment) {
+          parts.push({
+            text: "Listen carefully to the student's voice message (which may be spoken in Urdu, Roman Urdu, English, or mixed Urdu-English) and respond directly and helpfully in the matching language.",
+          });
+        } else {
+          parts.push({
+            text: 'Please analyze the attached study material and explain or summarize the key concepts clearly.',
+          });
+        }
       }
 
       if (parts.length === 0) return null;
@@ -372,6 +404,7 @@ function buildChatRequestPayload(body: {
 
   const resolvedMode = studyContext?.mode ?? mode ?? 'ask';
   const resolvedSpeed = studyContext?.speed ?? speed ?? 'standard';
+  const resolvedVoiceLang = studyContext?.voiceLanguage ?? 'auto';
 
   const modeInstructions: Record<string, string> = {
     ask: 'Answer clearly and rigorously for a university student. Use clean bullet points, key definitions, and short worked examples when helpful.',
@@ -381,6 +414,12 @@ function buildChatRequestPayload(body: {
       'Break down the concept step-by-step from intuition to formal academic precision. Include an analogy, formal notation or mechanism, and one common exam pitfall to avoid.',
     'exam-prep':
       'Build a focused university exam preparation plan: 1) High-yield topics to prioritize, 2) A day-by-day or session-by-session study schedule, and 3) Active recall drills and sample exam prompts.',
+  };
+
+  const languageInstructions: Record<'auto' | 'ur' | 'en', string> = {
+    auto: ' You seamlessly understand spoken and written Urdu (اردو), Roman Urdu, and English—including code-switched Urdu+English audio voice notes. Detect the language the student spoke or wrote and reply clearly in that same language (reply in clear Urdu script اردو if they spoke Urdu, Roman Urdu if they wrote Roman Urdu, or English if they spoke/wrote English).',
+    ur: ' You seamlessly understand Urdu (اردو), Roman Urdu, and English audio or text. Reply clearly in natural Urdu script (اردو), keeping standard scientific or technical terms easy to follow.',
+    en: ' You seamlessly understand Urdu (اردو), Roman Urdu, and English audio or text. Always reply clearly in English.',
   };
 
   const speedGuidance =
@@ -401,6 +440,7 @@ function buildChatRequestPayload(body: {
   const systemInstruction =
     'You are the Superior Learning Hub AI Study Assistant for university and college students. Maintain context across the conversation, be accurate, structured, and encouraging using clean Markdown. ' +
     (modeInstructions[resolvedMode] ?? modeInstructions.ask) +
+    (languageInstructions[resolvedVoiceLang] ?? languageInstructions.auto) +
     speedGuidance +
     extraContext;
 

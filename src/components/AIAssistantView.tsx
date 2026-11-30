@@ -15,12 +15,15 @@ import {
   Check,
   Copy,
   FileText,
+  Languages,
   Loader2,
   Mic,
-  MicOff,
   Paperclip,
+  Pause,
+  Play,
   RotateCcw,
   Send,
+  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -31,50 +34,10 @@ import {
   type SpeedMode,
   type StudyAttachment,
   type StudyMode,
+  type VoiceLanguagePreference,
 } from '../services/geminiService';
 import type { StudyNote } from '../types';
 import { CameraCaptureModal } from './CameraCaptureModal';
-
-interface SpeechRecognitionAlternativeLike {
-  transcript: string;
-}
-
-interface SpeechRecognitionResultLike {
-  isFinal: boolean;
-  length: number;
-  [index: number]: SpeechRecognitionAlternativeLike;
-}
-
-interface SpeechRecognitionEventLike {
-  resultIndex: number;
-  results: {
-    length: number;
-    [index: number]: SpeechRecognitionResultLike;
-  };
-}
-
-interface SpeechRecognitionErrorEventLike {
-  error: string;
-}
-
-interface SpeechRecognitionInstance {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-}
-
-type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
-
-interface WindowWithSpeechRecognition extends Window {
-  SpeechRecognition?: SpeechRecognitionConstructor;
-  webkitSpeechRecognition?: SpeechRecognitionConstructor;
-}
 
 interface AssistantTurn {
   id: string;
@@ -92,6 +55,8 @@ const MAX_ATTACHMENTS_PER_MESSAGE = 5;
 const MAX_IMAGE_DIMENSION = 1024;
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
+const MAX_VOICE_DURATION_SEC = 120;
+const WAVEFORM_BAR_COUNT = 12;
 
 const STARTER_PROMPTS: Record<StudyMode, string[]> = {
   summarize: [
@@ -118,11 +83,21 @@ const ATTACHMENT_QUICK_PROMPTS = [
   'Solve and walk through this problem',
 ];
 
+const LANGUAGE_OPTIONS: Array<{
+  id: VoiceLanguagePreference;
+  label: string;
+  title: string;
+}> = [
+  { id: 'auto', label: 'Auto', title: 'Auto (Urdu + English)' },
+  { id: 'ur', label: 'اردو', title: 'Urdu (اردو)' },
+  { id: 'en', label: 'English', title: 'English' },
+];
+
 const INITIAL_MESSAGES: AssistantTurn[] = [
   {
     id: 'welcome-ai',
     role: 'model',
-    text: 'Welcome to the **Superior Learning Hub AI Study Assistant**. Choose a study preset above—**Summarize Notes**, **Explain Concept**, **Exam Prep Plan**, or **Ask Question**—or speak, snap a photo of your notes, attach a PDF, or paste a screenshot (`Ctrl+V`).',
+    text: 'Welcome to the **Superior Learning Hub AI Study Assistant**. Ask by typing, record a direct **Urdu or English voice message**, snap a photo of your notes, attach a PDF, or paste a screenshot (`Ctrl+V`).',
     timestamp: 'Just now',
   },
 ];
@@ -132,6 +107,17 @@ function formatFileSize(bytes?: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatDuration(seconds?: number): string {
+  const safe = Math.max(0, Math.round(seconds ?? 0));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+function containsUrduScript(text: string): boolean {
+  return /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(text);
 }
 
 function stripMarkdownForSpeech(markdown: string): string {
@@ -146,6 +132,33 @@ function stripMarkdownForSpeech(markdown: string): string {
     .replace(/\n{2,}/g, '. ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function pickSupportedAudioMimeType(): string | undefined {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return undefined;
+  }
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/ogg;codecs=opus',
+    'audio/ogg',
+  ];
+  return candidates.find((type) => MediaRecorder.isTypeSupported(type));
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result ?? '');
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      resolve(base64);
+    };
+    reader.onerror = () => reject(new Error('Failed to encode recorded audio.'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -166,7 +179,9 @@ function readFileAsText(file: File): Promise<string> {
   });
 }
 
-function optimizeImageFile(file: File): Promise<{ dataUrl: string; mimeType: string; base64Data: string }> {
+function optimizeImageFile(
+  file: File
+): Promise<{ dataUrl: string; mimeType: string; base64Data: string }> {
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
@@ -255,9 +270,83 @@ async function fileToStudyAttachment(file: File, fallbackName?: string): Promise
   throw new Error(`"${safeName}" is not supported. Please attach an image, PDF, or text file.`);
 }
 
+function VoiceNotePlayer({ attachment }: { attachment: StudyAttachment }) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(attachment.durationSec ?? 0);
+
+  const togglePlayback = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (playing) {
+      el.pause();
+    } else {
+      void el.play().catch(() => {
+        setPlaying(false);
+      });
+    }
+  };
+
+  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+
+  return (
+    <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-white/15 border border-white/25 min-w-[210px]">
+      {attachment.audioUrl && (
+        <audio
+          ref={audioRef}
+          src={attachment.audioUrl}
+          preload="metadata"
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onEnded={() => {
+            setPlaying(false);
+            setCurrentTime(0);
+          }}
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) {
+              setDuration(d);
+            }
+          }}
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        />
+      )}
+      <button
+        type="button"
+        onClick={togglePlayback}
+        disabled={!attachment.audioUrl}
+        aria-label={playing ? 'Pause voice message' : 'Play voice message'}
+        className="w-8 h-8 rounded-full bg-white text-[#8C1D7D] hover:bg-[#FAF7FC] flex items-center justify-center shrink-0 transition-colors"
+      >
+        {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+      </button>
+
+      <div className="flex-1 min-w-0 space-y-1">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-medium text-white inline-flex items-center gap-1.5">
+            <Mic className="w-3 h-3" />
+            Voice Message
+          </span>
+          <span className="font-mono text-[11px] text-white/85 tabular-nums">
+            {playing ? formatDuration(currentTime) : formatDuration(duration)}
+          </span>
+        </div>
+        <div className="w-full h-1 bg-white/25 rounded-full overflow-hidden">
+          <div
+            className="h-full bg-white rounded-full transition-all duration-150"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
   const [mode, setMode] = useState<StudyMode>('summarize');
   const [speed, setSpeed] = useState<SpeedMode>('standard');
+  const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguagePreference>('auto');
   const [messages, setMessages] = useState<AssistantTurn[]>(INITIAL_MESSAGES);
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<StudyAttachment[]>([]);
@@ -268,14 +357,24 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
 
-  // Voice input state
-  const [isListening, setIsListening] = useState(false);
-  const [interimTranscript, setInterimTranscript] = useState('');
-  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
-  const voiceBaseInputRef = useRef('');
+  // Direct audio recording state (MediaRecorder)
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [waveformLevels, setWaveformLevels] = useState<number[]>(() =>
+    Array.from({ length: WAVEFORM_BAR_COUNT }, () => 25)
+  );
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordingStartRef = useRef<number>(0);
+  const recordingTimerRef = useRef<number | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const waveformRafRef = useRef<number | null>(null);
+  const createdAudioUrlsRef = useRef<string[]>([]);
 
   // Voice read-aloud state
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
 
   // Camera & lightbox modal state
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -286,7 +385,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
   const noticeTimerRef = useRef<number | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
 
-  const showNotice = useCallback((message: string, durationMs = 4000) => {
+  const showNotice = useCallback((message: string, durationMs = 4200) => {
     setHelperNotice(message);
     if (noticeTimerRef.current) {
       window.clearTimeout(noticeTimerRef.current);
@@ -304,35 +403,76 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
     setSpeakingId(null);
   }, []);
 
-  const stopVoiceInput = useCallback(() => {
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.onend = null;
-        recognitionRef.current.stop();
-      } catch {
-        // Ignore stop errors if already stopped
-      }
-      recognitionRef.current = null;
+  const cleanupRecordingResources = useCallback(() => {
+    if (recordingTimerRef.current) {
+      window.clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
     }
-    setIsListening(false);
-    setInterimTranscript('');
+    if (waveformRafRef.current) {
+      window.cancelAnimationFrame(waveformRafRef.current);
+      waveformRafRef.current = null;
+    }
+    if (audioContextRef.current) {
+      void audioContextRef.current.close().catch(() => {
+        // Ignore close error
+      });
+      audioContextRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    setIsRecording(false);
+    setRecordingSeconds(0);
+    setWaveformLevels(Array.from({ length: WAVEFORM_BAR_COUNT }, () => 25));
+  }, []);
+
+  const cancelVoiceRecording = useCallback(() => {
+    const recorder = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
+    audioChunksRef.current = [];
+    if (recorder && recorder.state !== 'inactive') {
+      recorder.onstop = null;
+      recorder.ondataavailable = null;
+      try {
+        recorder.stop();
+      } catch {
+        // Ignore stop errors
+      }
+    }
+    cleanupRecordingResources();
+  }, [cleanupRecordingResources]);
+
+  // Load available speechSynthesis voices (including Urdu ur-PK/ur-IN & English)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const syncVoices = () => {
+      voicesRef.current = window.speechSynthesis.getVoices();
+    };
+    syncVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
+    };
   }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
-  // Clean up speech recognition, speech synthesis, active streams, and timers on unmount
+  // Clean up recording streams, speech synthesis, active streams, object URLs, and timers on unmount
   useEffect(() => {
     return () => {
-      stopVoiceInput();
+      cancelVoiceRecording();
       stopSpeechOutput();
       streamAbortRef.current?.abort();
       if (noticeTimerRef.current) {
         window.clearTimeout(noticeTimerRef.current);
       }
+      createdAudioUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      createdAudioUrlsRef.current = [];
     };
-  }, [stopVoiceInput, stopSpeechOutput]);
+  }, [cancelVoiceRecording, stopSpeechOutput]);
 
   // Close image preview lightbox on Escape
   useEffect(() => {
@@ -400,7 +540,6 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
     const imageItems = items.filter((item) => item.type.startsWith('image/'));
     if (imageItems.length === 0) return;
 
-    // Preserve text paste if text is also present, only prevent default for pure image pastes
     const hasPlainText = Boolean(e.clipboardData?.getData('text/plain'));
     if (!hasPlainText) {
       e.preventDefault();
@@ -414,7 +553,10 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
         const ext = file.type.split('/')[1] || 'png';
         const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
         processed.push(
-          await fileToStudyAttachment(file, `pasted-screenshot-${stamp}${i > 0 ? `-${i + 1}` : ''}.${ext}`)
+          await fileToStudyAttachment(
+            file,
+            `pasted-screenshot-${stamp}${i > 0 ? `-${i + 1}` : ''}.${ext}`
+          )
         );
       } catch (err) {
         showNotice(
@@ -427,86 +569,264 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
     if (processed.length > 0) {
       appendAttachments(
         processed,
-        processed.length === 1 ? 'Pasted image attached.' : `${processed.length} pasted images attached.`
+        processed.length === 1
+          ? 'Pasted image attached.'
+          : `${processed.length} pasted images attached.`
       );
     }
   };
 
-  const handleToggleVoiceInput = () => {
-    if (isListening) {
-      stopVoiceInput();
+  const sendPrompt = useCallback(
+    async (promptText: string, attachedItems: StudyAttachment[]) => {
+      const clean = promptText.trim();
+      if ((!clean && attachedItems.length === 0) || loading) return;
+
+      setError(null);
+      const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const outgoingAttachments = [...attachedItems];
+
+      const userTurn: AssistantTurn = {
+        id: `user-${Date.now()}`,
+        role: 'user',
+        text: clean,
+        timestamp: nowLabel,
+        attachments: outgoingAttachments.length > 0 ? outgoingAttachments : undefined,
+      };
+
+      const nextHistory = [...messages, userTurn];
+      setMessages(nextHistory);
+      setInput('');
+      setAttachments([]);
+      setLoading(true);
+
+      streamAbortRef.current?.abort();
+      const controller = new AbortController();
+      streamAbortRef.current = controller;
+      const modelTurnId = `model-${Date.now()}`;
+      let hasInsertedStreamTurn = false;
+
+      try {
+        const apiMessages = nextHistory
+          .filter((m) => m.id !== 'welcome-ai')
+          .slice(-8)
+          .map((m) => ({
+            role: m.role,
+            text: m.text,
+            attachments: m.attachments?.map((att) => ({
+              name: att.name,
+              mimeType: att.mimeType,
+              base64Data: att.base64Data,
+              textContent: att.textContent,
+            })),
+          }));
+
+        const data = await askStudyAssistant(
+          apiMessages,
+          { mode, speed, voiceLanguage },
+          {
+            signal: controller.signal,
+            onToken: (partialText) => {
+              if (!hasInsertedStreamTurn) {
+                hasInsertedStreamTurn = true;
+                setStreamingTurnId(modelTurnId);
+                const initialStreamTurn: AssistantTurn = {
+                  id: modelTurnId,
+                  role: 'model',
+                  text: partialText,
+                  timestamp: new Date().toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }),
+                };
+                setMessages((prev) => [...prev, initialStreamTurn]);
+              } else {
+                setMessages((prev) =>
+                  prev.map((turn) =>
+                    turn.id === modelTurnId ? { ...turn, text: partialText } : turn
+                  )
+                );
+              }
+            },
+          }
+        );
+
+        if (!hasInsertedStreamTurn) {
+          const modelTurn: AssistantTurn = {
+            id: modelTurnId,
+            role: 'model',
+            text: data.reply,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          };
+          setMessages((prev) => [...prev, modelTurn]);
+        } else {
+          setMessages((prev) =>
+            prev.map((turn) =>
+              turn.id === modelTurnId ? { ...turn, text: data.reply } : turn
+            )
+          );
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setError(err instanceof Error ? err.message : 'Unable to reach Gemini right now.');
+        }
+      } finally {
+        if (streamAbortRef.current === controller) {
+          streamAbortRef.current = null;
+        }
+        setStreamingTurnId(null);
+        setLoading(false);
+      }
+    },
+    [loading, messages, mode, speed, voiceLanguage]
+  );
+
+  const stopAndSendVoiceRecording = useCallback(() => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state === 'inactive') {
+      cleanupRecordingResources();
       return;
     }
 
-    const win = window as WindowWithSpeechRecognition;
-    const SpeechRecognitionAPI = win.SpeechRecognition || win.webkitSpeechRecognition;
+    const durationSec = Math.max(1, Math.round((Date.now() - recordingStartRef.current) / 1000));
+    const currentStagedAttachments = [...attachments];
+    const currentTypedPrompt = input;
 
-    if (!SpeechRecognitionAPI) {
+    recorder.onstop = async () => {
+      const rawMime = recorder.mimeType || audioChunksRef.current[0]?.type || 'audio/webm';
+      const cleanMime = rawMime.split(';')[0].trim() || 'audio/webm';
+      const ext = cleanMime.includes('mp4')
+        ? 'm4a'
+        : cleanMime.includes('ogg')
+          ? 'ogg'
+          : 'webm';
+      const blob = new Blob(audioChunksRef.current, { type: cleanMime });
+      audioChunksRef.current = [];
+      mediaRecorderRef.current = null;
+      cleanupRecordingResources();
+
+      if (blob.size < 400) {
+        showNotice('Voice recording was too short. Hold and speak for at least a second.', 3500);
+        return;
+      }
+
+      try {
+        const base64Data = await blobToBase64(blob);
+        const audioUrl = URL.createObjectURL(blob);
+        createdAudioUrlsRef.current.push(audioUrl);
+
+        const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
+        const voiceAttachment: StudyAttachment = {
+          id: `voice-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: `voice-note-${stamp}.${ext}`,
+          mimeType: cleanMime,
+          base64Data,
+          audioUrl,
+          durationSec,
+          sizeBytes: blob.size,
+        };
+
+        void sendPrompt(currentTypedPrompt, [...currentStagedAttachments, voiceAttachment]);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to process voice recording.');
+      }
+    };
+
+    try {
+      recorder.stop();
+    } catch {
+      cleanupRecordingResources();
+    }
+  }, [attachments, cleanupRecordingResources, input, sendPrompt, showNotice]);
+
+  const startVoiceRecording = async () => {
+    if (loading || isRecording) return;
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       showNotice(
-        'Voice dictation is not supported in this browser. Try Chrome, Edge, or Safari.',
+        'Direct voice recording is not supported in this browser. Please use Chrome, Edge, or Safari.',
         5000
       );
       return;
     }
 
+    stopSpeechOutput();
+    setError(null);
+
     try {
-      const recognition = new SpeechRecognitionAPI();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = navigator.language || 'en-US';
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
 
-      voiceBaseInputRef.current = input.trim();
-      let finalCombined = '';
+      const preferredMime = pickSupportedAudioMimeType();
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
 
-      recognition.onresult = (event) => {
-        let interim = '';
-        for (let i = event.resultIndex; i < event.results.length; i += 1) {
-          const result = event.results[i];
-          const text = result[0]?.transcript ?? '';
-          if (result.isFinal) {
-            finalCombined = `${finalCombined} ${text}`.trim();
-          } else {
-            interim = `${interim} ${text}`.trim();
-          }
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
         }
-
-        const nextInput = [voiceBaseInputRef.current, finalCombined].filter(Boolean).join(' ').trim();
-        if (finalCombined) {
-          setInput(nextInput);
-        }
-        setInterimTranscript(interim);
       };
 
-      recognition.onerror = (event) => {
-        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          showNotice(
-            'Microphone access was denied. Allow microphone permissions in your browser to use voice input.',
-            5000
-          );
-        } else if (event.error === 'no-speech') {
-          showNotice('No speech detected. Tap the microphone again whenever you are ready.', 3500);
-        } else if (event.error !== 'aborted') {
-          showNotice(`Voice input stopped (${event.error}). Please try again.`, 4000);
+      mediaRecorderRef.current = recorder;
+      recordingStartRef.current = Date.now();
+      setRecordingSeconds(0);
+      setIsRecording(true);
+
+      // Live audio waveform visualization via Web Audio API
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          audioContextRef.current = ctx;
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 64;
+          source.connect(analyser);
+          const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+          const tickWaveform = () => {
+            if (!audioContextRef.current) return;
+            analyser.getByteFrequencyData(dataArray);
+            const bars: number[] = [];
+            const step = Math.max(1, Math.floor(dataArray.length / WAVEFORM_BAR_COUNT));
+            for (let i = 0; i < WAVEFORM_BAR_COUNT; i += 1) {
+              const val = dataArray[i * step] ?? 0;
+              bars.push(Math.max(18, Math.min(100, Math.round((val / 255) * 100))));
+            }
+            setWaveformLevels(bars);
+            waveformRafRef.current = window.requestAnimationFrame(tickWaveform);
+          };
+          waveformRafRef.current = window.requestAnimationFrame(tickWaveform);
         }
-        setIsListening(false);
-        setInterimTranscript('');
-        recognitionRef.current = null;
-      };
+      } catch {
+        // Waveform visualization is optional; recording still works normally
+      }
 
-      recognition.onend = () => {
-        setIsListening(false);
-        setInterimTranscript('');
-        recognitionRef.current = null;
-      };
+      recordingTimerRef.current = window.setInterval(() => {
+        const elapsed = Math.floor((Date.now() - recordingStartRef.current) / 1000);
+        setRecordingSeconds(elapsed);
+        if (elapsed >= MAX_VOICE_DURATION_SEC) {
+          stopAndSendVoiceRecording();
+        }
+      }, 250);
 
-      recognitionRef.current = recognition;
-      setIsListening(true);
-      setInterimTranscript('');
-      recognition.start();
-    } catch {
-      setIsListening(false);
-      setInterimTranscript('');
-      showNotice('Could not start voice dictation. Please check microphone permissions.', 4500);
+      recorder.start(250);
+    } catch (err) {
+      cleanupRecordingResources();
+      const name = err instanceof DOMException ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        showNotice(
+          'Microphone permission was denied. Allow microphone access in your browser to send voice messages.',
+          5000
+        );
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        showNotice('No microphone was found on this device.', 4500);
+      } else {
+        showNotice('Unable to start audio recording. Please check your microphone and try again.', 4500);
+      }
     }
   };
 
@@ -526,6 +846,36 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
     if (!cleanSpeechText) return;
 
     const utterance = new SpeechSynthesisUtterance(cleanSpeechText);
+    const availableVoices =
+      voicesRef.current.length > 0 ? voicesRef.current : window.speechSynthesis.getVoices();
+
+    const isUrduReply =
+      containsUrduScript(cleanSpeechText) ||
+      (voiceLanguage === 'ur' && !/^[A-Za-z0-9\s.,!?'"():;/-]+$/.test(cleanSpeechText));
+
+    if (isUrduReply) {
+      const urduVoice =
+        availableVoices.find((v) => v.lang.toLowerCase() === 'ur-pk') ||
+        availableVoices.find((v) => v.lang.toLowerCase() === 'ur-in') ||
+        availableVoices.find((v) => v.lang.toLowerCase().startsWith('ur')) ||
+        availableVoices.find((v) => v.name.toLowerCase().includes('urdu'));
+
+      utterance.lang = urduVoice?.lang || 'ur-PK';
+      if (urduVoice) {
+        utterance.voice = urduVoice;
+      }
+    } else {
+      const englishVoice =
+        availableVoices.find((v) => v.lang.toLowerCase() === 'en-us') ||
+        availableVoices.find((v) => v.lang.toLowerCase() === 'en-gb') ||
+        availableVoices.find((v) => v.lang.toLowerCase().startsWith('en'));
+
+      utterance.lang = englishVoice?.lang || 'en-US';
+      if (englishVoice) {
+        utterance.voice = englishVoice;
+      }
+    }
+
     utterance.rate = 1.0;
     utterance.pitch = 1.0;
     utterance.onend = () => {
@@ -539,115 +889,9 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
     window.speechSynthesis.speak(utterance);
   };
 
-  const sendPrompt = async (promptText: string, attachedItems: StudyAttachment[] = attachments) => {
-    const clean = promptText.trim();
-    if ((!clean && attachedItems.length === 0) || loading) return;
-
-    if (isListening) {
-      stopVoiceInput();
-    }
-
-    setError(null);
-    const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const outgoingAttachments = [...attachedItems];
-
-    const userTurn: AssistantTurn = {
-      id: `user-${Date.now()}`,
-      role: 'user',
-      text: clean,
-      timestamp: nowLabel,
-      attachments: outgoingAttachments.length > 0 ? outgoingAttachments : undefined,
-    };
-
-    const nextHistory = [...messages, userTurn];
-    setMessages(nextHistory);
-    setInput('');
-    setAttachments([]);
-    setLoading(true);
-
-    streamAbortRef.current?.abort();
-    const controller = new AbortController();
-    streamAbortRef.current = controller;
-    const modelTurnId = `model-${Date.now()}`;
-    let hasInsertedStreamTurn = false;
-
-    try {
-      const apiMessages = nextHistory
-        .filter((m) => m.id !== 'welcome-ai')
-        .slice(-8)
-        .map((m) => ({
-          role: m.role,
-          text: m.text,
-          attachments: m.attachments?.map((att) => ({
-            name: att.name,
-            mimeType: att.mimeType,
-            base64Data: att.base64Data,
-            textContent: att.textContent,
-          })),
-        }));
-
-      const data = await askStudyAssistant(
-        apiMessages,
-        { mode, speed },
-        {
-          signal: controller.signal,
-          onToken: (partialText) => {
-            if (!hasInsertedStreamTurn) {
-              hasInsertedStreamTurn = true;
-              setStreamingTurnId(modelTurnId);
-              const initialStreamTurn: AssistantTurn = {
-                id: modelTurnId,
-                role: 'model',
-                text: partialText,
-                timestamp: new Date().toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                }),
-              };
-              setMessages((prev) => [...prev, initialStreamTurn]);
-            } else {
-              setMessages((prev) =>
-                prev.map((turn) =>
-                  turn.id === modelTurnId ? { ...turn, text: partialText } : turn
-                )
-              );
-            }
-          },
-        }
-      );
-
-      if (!hasInsertedStreamTurn) {
-        const modelTurn: AssistantTurn = {
-          id: modelTurnId,
-          role: 'model',
-          text: data.reply,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        };
-        setMessages((prev) => [...prev, modelTurn]);
-      } else {
-        setMessages((prev) =>
-          prev.map((turn) =>
-            turn.id === modelTurnId ? { ...turn, text: data.reply } : turn
-          )
-        );
-      }
-    } catch (err) {
-      if (!controller.signal.aborted) {
-        setError(err instanceof Error ? err.message : 'Unable to reach Gemini right now.');
-      }
-    } finally {
-      if (streamAbortRef.current === controller) {
-        streamAbortRef.current = null;
-      }
-      setStreamingTurnId(null);
-      setLoading(false);
-    }
-  };
-
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const combinedInput = [input.trim(), interimTranscript.trim()].filter(Boolean).join(' ');
-    void sendPrompt(combinedInput, attachments);
+    void sendPrompt(input, attachments);
   };
 
   const handleCopy = (turn: AssistantTurn) => {
@@ -661,9 +905,10 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
       .slice(0, index)
       .reverse()
       .find((m) => m.role === 'user');
+    const hasVoice = precedingUser?.attachments?.some((a) => a.mimeType.startsWith('audio/'));
     const rawTitle =
       precedingUser?.text ||
-      precedingUser?.attachments?.[0]?.name ||
+      (hasVoice ? 'Voice Study Session' : precedingUser?.attachments?.[0]?.name) ||
       'AI Study Guide';
     const title = rawTitle.slice(0, 62) + (rawTitle.length > 62 ? '...' : '');
     onSaveToNotes({
@@ -678,7 +923,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
     setTimeout(() => setSavedId(null), 2200);
   };
 
-  const canSubmit = !loading && (Boolean(input.trim()) || Boolean(interimTranscript.trim()) || attachments.length > 0);
+  const canSubmit = !loading && !isRecording && (Boolean(input.trim()) || attachments.length > 0);
 
   return (
     <div className="space-y-6">
@@ -688,8 +933,8 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
             AI Study Assistant
           </h1>
           <p className="text-sm text-[#787086] mt-1">
-            Multi-turn Gemini tutor with voice input, read-aloud explanations, live camera capture,
-            PDF/photo uploads, and clipboard screenshot paste.
+            Multi-turn Gemini tutor supporting direct Urdu & English voice messages, read-aloud
+            replies, live camera capture, PDF/photo uploads, and clipboard screenshot paste.
           </p>
         </div>
 
@@ -742,8 +987,10 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
             type="button"
             onClick={() => {
               streamAbortRef.current?.abort();
-              stopVoiceInput();
+              cancelVoiceRecording();
               stopSpeechOutput();
+              createdAudioUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+              createdAudioUrlsRef.current = [];
               setMessages(INITIAL_MESSAGES);
               setAttachments([]);
               setStreamingTurnId(null);
@@ -769,7 +1016,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
             <button
               key={prompt}
               type="button"
-              disabled={loading}
+              disabled={loading || isRecording}
               onClick={() => void sendPrompt(prompt, [])}
               className="px-3 py-1.5 text-xs text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] transition-colors whitespace-nowrap shrink-0 max-w-xs truncate"
             >
@@ -782,8 +1029,13 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
           {messages.map((turn, idx) => {
             const isUser = turn.role === 'user';
+            const turnVoiceNotes =
+              turn.attachments?.filter((a) => a.mimeType.startsWith('audio/')) ?? [];
             const turnImages = turn.attachments?.filter((a) => a.previewUrl) ?? [];
-            const turnFiles = turn.attachments?.filter((a) => !a.previewUrl) ?? [];
+            const turnFiles =
+              turn.attachments?.filter(
+                (a) => !a.previewUrl && !a.mimeType.startsWith('audio/')
+              ) ?? [];
 
             return (
               <div
@@ -799,6 +1051,14 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
                 >
                   {isUser ? (
                     <div className="space-y-2.5">
+                      {turnVoiceNotes.length > 0 && (
+                        <div className="space-y-2">
+                          {turnVoiceNotes.map((voiceAtt) => (
+                            <VoiceNotePlayer key={voiceAtt.id} attachment={voiceAtt} />
+                          ))}
+                        </div>
+                      )}
+
                       {turnImages.length > 0 && (
                         <div
                           className={`grid gap-2 ${
@@ -849,16 +1109,18 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
                       )}
 
                       {turn.text ? (
-                        <p className="whitespace-pre-wrap leading-relaxed">{turn.text}</p>
-                      ) : (
+                        <p dir="auto" className="whitespace-pre-wrap leading-relaxed">
+                          {turn.text}
+                        </p>
+                      ) : turnVoiceNotes.length === 0 ? (
                         <p className="text-xs text-white/85 italic">
                           Attached {turn.attachments?.length ?? 1} study{' '}
                           {(turn.attachments?.length ?? 1) === 1 ? 'item' : 'items'} for analysis
                         </p>
-                      )}
+                      ) : null}
                     </div>
                   ) : (
-                    <div className="study-markdown">
+                    <div dir="auto" className="study-markdown">
                       <Markdown>{turn.text}</Markdown>
                       {streamingTurnId === turn.id && (
                         <span
@@ -967,30 +1229,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
 
         {/* Composer Area */}
         <div className="border-t border-[#E9D8EE] bg-white">
-          {/* Voice Listening Banner */}
-          {isListening && (
-            <div className="px-4 py-2.5 bg-[#FAF7FC] border-b border-[#F1E6F5] flex items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="relative flex h-2.5 w-2.5 shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#8C1D7D] opacity-70" />
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#8C1D7D]" />
-                </span>
-                <span className="font-medium text-[#8C1D7D] shrink-0">Listening...</span>
-                <span className="text-[#524B5E] truncate italic">
-                  {interimTranscript || 'Speak your study question clearly'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={stopVoiceInput}
-                className="px-2.5 py-1 rounded-lg bg-white border border-[#E9D8EE] text-[#524B5E] hover:text-[#8C1D7D] font-medium shrink-0"
-              >
-                Stop
-              </button>
-            </div>
-          )}
-
-          {/* Subtle Helper Notice (Unsupported browser / paste confirmation / limits) */}
+          {/* Helper Notice */}
           {helperNotice && (
             <div className="px-4 py-2 bg-[#F4EEF8] border-b border-[#E9D8EE] flex items-center justify-between gap-2 text-xs text-[#524B5E]">
               <span>{helperNotice}</span>
@@ -1064,7 +1303,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
                 )}
               </div>
 
-              {!input.trim() && (
+              {!input.trim() && !isRecording && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[11px] text-[#8E849D] mr-1">Quick prompt:</span>
                   {ATTACHMENT_QUICK_PROMPTS.map((suggestion) => (
@@ -1092,95 +1331,189 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
             className="hidden"
           />
 
-          {/* Input Row */}
-          <form onSubmit={handleSubmit} className="p-4 flex flex-col sm:flex-row sm:items-end gap-2.5">
-            {/* Multimodal & Voice Action Buttons */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setCameraOpen(true)}
-                disabled={loading}
-                title="Capture photo with camera"
-                aria-label="Capture photo with camera"
-                className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-colors"
+          {/* Compact Language Preference & Voice Controls Bar */}
+          <div className="px-4 pt-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-xs text-[#787086]">
+              <Languages className="w-3.5 h-3.5 text-[#8C1D7D]" />
+              <span>Voice & Reply Language:</span>
+              <div
+                role="radiogroup"
+                aria-label="Voice and reply language preference"
+                className="inline-flex items-center gap-0.5 p-0.5 bg-[#F4EEF8] border border-[#E9D8EE] rounded-lg"
               >
-                <Camera className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={loading}
-                title="Attach photo, PDF, or text file"
-                aria-label="Attach photo, PDF, or text file"
-                className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-colors"
-              >
-                <Paperclip className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={handleToggleVoiceInput}
-                disabled={loading}
-                title={isListening ? 'Stop voice dictation' : 'Voice dictation'}
-                aria-label={isListening ? 'Stop voice dictation' : 'Start voice dictation'}
-                aria-pressed={isListening}
-                className={`h-11 w-11 inline-flex items-center justify-center rounded-xl border transition-colors disabled:opacity-50 ${
-                  isListening
-                    ? 'bg-[#8C1D7D] border-[#8C1D7D] text-white shadow-sm'
-                    : 'border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8]'
-                }`}
-              >
-                {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              </button>
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={voiceLanguage === opt.id}
+                    title={opt.title}
+                    onClick={() => setVoiceLanguage(opt.id)}
+                    className={`px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors ${
+                      voiceLanguage === opt.id
+                        ? 'bg-white text-[#8C1D7D] shadow-xs'
+                        : 'text-[#524B5E] hover:text-[#1E1B24]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
+            <span className="text-[11px] text-[#8E849D] hidden sm:inline">
+              Speak directly in Urdu or English · Paste screenshots with Ctrl+V
+            </span>
+          </div>
 
-            <div className="flex-1 flex items-end gap-2.5">
-              <div className="flex-1">
-                <textarea
-                  rows={2}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onPaste={(e) => void handlePaste(e)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      const combinedInput = [input.trim(), interimTranscript.trim()]
-                        .filter(Boolean)
-                        .join(' ');
-                      void sendPrompt(combinedInput, attachments);
-                    }
-                  }}
-                  placeholder={
-                    attachments.length > 0
-                      ? 'Add an optional prompt (e.g., "Explain this diagram") or press Send...'
-                      : mode === 'summarize'
-                        ? 'Paste notes, drop a screenshot (Ctrl+V), or ask to summarize...'
-                        : mode === 'explain'
-                          ? 'Enter a theorem, proof, or paste a diagram screenshot (Ctrl+V)...'
-                          : mode === 'exam-prep'
-                            ? 'Enter your exam subject, topics, or attach a syllabus PDF...'
-                            : 'Ask a study question, speak, or paste an image (Ctrl+V)...'
-                  }
-                  aria-label="Study prompt"
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:outline-none resize-none"
-                />
+          {/* Direct Voice Recording Bar OR Standard Input Row */}
+          {isRecording ? (
+            <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex-1 flex items-center gap-3.5 px-4 py-2.5 rounded-xl bg-[#FAF7FC] border border-[#8C1D7D]/40">
+                <span className="relative flex h-3 w-3 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-red-600" />
+                </span>
+
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#1E1B24]">
+                    Recording voice message
+                    {voiceLanguage === 'ur'
+                      ? ' (اردو)'
+                      : voiceLanguage === 'en'
+                        ? ' (English)'
+                        : ' (Urdu / English)'}
+                  </p>
+                  <p className="text-[11px] text-[#787086]">
+                    Tap Send Voice to send directly to Gemini
+                  </p>
+                </div>
+
+                {/* Live Audio Waveform */}
+                <div
+                  aria-hidden="true"
+                  className="hidden sm:flex items-center gap-1 h-7 ml-auto px-2"
+                >
+                  {waveformLevels.map((level, idx) => (
+                    <span
+                      key={idx}
+                      className="w-1 rounded-full bg-[#8C1D7D] transition-all duration-75"
+                      style={{ height: `${Math.max(18, level)}%` }}
+                    />
+                  ))}
+                </div>
+
+                <span className="font-mono text-xs font-semibold text-[#8C1D7D] tabular-nums ml-auto sm:ml-0 shrink-0">
+                  {formatDuration(recordingSeconds)}
+                </span>
               </div>
 
-              <button
-                type="submit"
-                disabled={!canSubmit}
-                className="h-11 px-5 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
-              >
-                {loading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
+              <div className="flex items-center gap-2 shrink-0 justify-end">
+                <button
+                  type="button"
+                  onClick={cancelVoiceRecording}
+                  className="h-11 px-4 inline-flex items-center gap-1.5 text-xs font-medium text-[#524B5E] bg-white border border-[#E9D8EE] hover:bg-red-50 hover:text-red-700 hover:border-red-200 rounded-xl transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Cancel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={stopAndSendVoiceRecording}
+                  className="h-11 px-5 inline-flex items-center gap-2 text-sm font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl transition-colors whitespace-nowrap"
+                >
                   <Send className="w-4 h-4" />
-                )}
-                <span>Send</span>
-              </button>
+                  <span>Send Voice</span>
+                </button>
+              </div>
             </div>
-          </form>
+          ) : (
+            <form
+              onSubmit={handleSubmit}
+              className="p-4 pt-2.5 flex flex-col sm:flex-row sm:items-end gap-2.5"
+            >
+              {/* Multimodal & Direct Voice Action Buttons */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCameraOpen(true)}
+                  disabled={loading}
+                  title="Capture photo with camera"
+                  aria-label="Capture photo with camera"
+                  className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-colors"
+                >
+                  <Camera className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={loading}
+                  title="Attach photo, PDF, or text file"
+                  aria-label="Attach photo, PDF, or text file"
+                  className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-colors"
+                >
+                  <Paperclip className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void startVoiceRecording()}
+                  disabled={loading}
+                  title="Record & send direct Urdu / English voice message"
+                  aria-label="Record direct voice message"
+                  className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#8C1D7D] hover:border-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-colors"
+                >
+                  <Mic className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 flex items-end gap-2.5">
+                <div className="flex-1">
+                  <textarea
+                    rows={2}
+                    dir="auto"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onPaste={(e) => void handlePaste(e)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        void sendPrompt(input, attachments);
+                      }
+                    }}
+                    placeholder={
+                      attachments.length > 0
+                        ? 'Add an optional question (Urdu or English) or tap the mic to ask by voice...'
+                        : voiceLanguage === 'ur'
+                          ? 'اردو یا Roman Urdu میں سوال لکھیں، یا مائیک دبا کر براہ راست وائس میسج بھیجیں...'
+                          : mode === 'summarize'
+                            ? 'Paste notes, drop a screenshot (Ctrl+V), or record a voice question...'
+                            : mode === 'explain'
+                              ? 'Enter a theorem, paste a diagram (Ctrl+V), or tap Mic to ask in Urdu/English...'
+                              : mode === 'exam-prep'
+                                ? 'Enter your exam subject, attach a syllabus PDF, or ask by voice...'
+                                : 'Type in English or Urdu, paste a screenshot (Ctrl+V), or tap Mic to send a voice note...'
+                    }
+                    aria-label="Study prompt"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:outline-none resize-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={!canSubmit}
+                  className="h-11 px-5 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+                >
+                  {loading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
+                  <span>Send</span>
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
 

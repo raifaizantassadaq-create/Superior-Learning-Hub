@@ -3,6 +3,7 @@ import type { QuizDeck } from '../types';
 export type StudyMode = 'summarize' | 'explain' | 'exam-prep' | 'ask';
 export type SpeedMode = 'standard' | 'fast';
 export type QuizDifficulty = 'Beginner' | 'Intermediate' | 'Advanced';
+export type VoiceLanguagePreference = 'auto' | 'ur' | 'en';
 
 export interface StudyAttachment {
   id: string;
@@ -10,6 +11,8 @@ export interface StudyAttachment {
   mimeType: string;
   base64Data?: string;
   previewUrl?: string;
+  audioUrl?: string;
+  durationSec?: number;
   textContent?: string;
   sizeBytes?: number;
 }
@@ -28,6 +31,7 @@ export interface StudyChatMessage {
 export interface StudyContext {
   mode?: StudyMode;
   speed?: SpeedMode;
+  voiceLanguage?: VoiceLanguagePreference;
   course?: string;
   notes?: string;
 }
