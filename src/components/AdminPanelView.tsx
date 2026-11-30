@@ -55,10 +55,10 @@ export function AdminPanelView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
+        <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#1E1B24] tracking-tight">
           Admin Management Panel
         </h1>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="text-sm text-[#787086] mt-1">
           Oversee registered student @usernames, moderate flagged community posts, resolve Lost &
           Found reports, and track platform activity.
         </p>
@@ -66,9 +66,9 @@ export function AdminPanelView({
 
       {/* Executive KPI Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#E2E8F0] rounded-xl p-5">
-          <p className="text-xs text-slate-500">Registered Students</p>
-          <p className="font-display text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+        <div className="bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/40 transition-colors rounded-2xl p-5">
+          <p className="text-xs text-[#787086]">Registered Students</p>
+          <p className="font-display text-2xl font-bold text-[#1E1B24] mt-2 tabular-nums">
             {adminUsers.length}
           </p>
           <p className="text-xs text-emerald-700 mt-1 tabular-nums">
@@ -76,47 +76,47 @@ export function AdminPanelView({
           </p>
         </div>
 
-        <div className="bg-white border border-[#E2E8F0] rounded-xl p-5">
-          <p className="text-xs text-slate-500">Pending Content Flags</p>
-          <p className="font-display text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+        <div className="bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/40 transition-colors rounded-2xl p-5">
+          <p className="text-xs text-[#787086]">Pending Content Flags</p>
+          <p className="font-display text-2xl font-bold text-[#1E1B24] mt-2 tabular-nums">
             {flaggedPosts.length}
           </p>
-          <p className="text-xs text-slate-500 mt-1">Community moderation queue</p>
+          <p className="text-xs text-[#787086] mt-1">Community moderation queue</p>
         </div>
 
-        <div className="bg-white border border-[#E2E8F0] rounded-xl p-5">
-          <p className="text-xs text-slate-500">Open Lost & Found</p>
-          <p className="font-display text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+        <div className="bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/40 transition-colors rounded-2xl p-5">
+          <p className="text-xs text-[#787086]">Open Lost & Found</p>
+          <p className="font-display text-2xl font-bold text-[#1E1B24] mt-2 tabular-nums">
             {openLostFoundCount}
           </p>
-          <p className="text-xs text-slate-500 mt-1 tabular-nums">
+          <p className="text-xs text-[#787086] mt-1 tabular-nums">
             {lostFoundItems.length} total campus reports
           </p>
         </div>
 
-        <div className="bg-white border border-[#E2E8F0] rounded-xl p-5">
-          <p className="text-xs text-slate-500">Open Feedback Tickets</p>
-          <p className="font-display text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+        <div className="bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/40 transition-colors rounded-2xl p-5">
+          <p className="text-xs text-[#787086]">Open Feedback Tickets</p>
+          <p className="font-display text-2xl font-bold text-[#1E1B24] mt-2 tabular-nums">
             {openFeedbackCount}
           </p>
-          <p className="text-xs text-slate-500 mt-1 tabular-nums">
+          <p className="text-xs text-[#787086] mt-1 tabular-nums">
             {feedbackList.length} total submissions
           </p>
         </div>
       </section>
 
       {/* Platform Usage Analytics Card */}
-      <section className="bg-white border border-[#E2E8F0] rounded-xl p-5 sm:p-6">
+      <section className="bg-white border border-[#E9D8EE] rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
           <div>
-            <h2 className="font-display text-base font-semibold text-slate-900">
+            <h2 className="font-display text-base font-semibold text-[#1E1B24]">
               Weekly Campus Study & AI Sessions
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-[#787086] mt-0.5">
               Daily student activity across AI Assistant, Quizzes, and Peer Study Rooms.
             </p>
           </div>
-          <span className="font-mono text-xs font-semibold text-[#4338CA] tabular-nums">
+          <span className="font-mono text-xs font-semibold text-[#8C1D7D] tabular-nums">
             530 total sessions · +18% vs prior week
           </span>
         </div>
@@ -124,23 +124,23 @@ export function AdminPanelView({
         <div className="grid grid-cols-7 gap-3 items-end h-36 pt-2">
           {USAGE_METRICS.map((day) => (
             <div key={day.label} className="flex flex-col items-center gap-2 h-full justify-end">
-              <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+              <span className="font-mono text-[11px] text-[#787086] tabular-nums">
                 {day.sessions}
               </span>
-              <div className="w-full max-w-[44px] bg-slate-100 rounded-md h-24 flex items-end overflow-hidden">
+              <div className="w-full max-w-[44px] bg-[#F4EEF8] rounded-lg h-24 flex items-end overflow-hidden">
                 <div
-                  className="w-full bg-[#4338CA] rounded-md transition-all duration-300"
+                  className="w-full bg-[#8C1D7D] rounded-lg transition-all duration-300"
                   style={{ height: `${day.sessions}%` }}
                 />
               </div>
-              <span className="text-xs text-slate-600">{day.label}</span>
+              <span className="text-xs text-[#524B5E]">{day.label}</span>
             </div>
           ))}
         </div>
       </section>
 
       {/* Management Section Switcher */}
-      <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg overflow-x-auto max-w-full">
+      <div className="inline-flex items-center gap-1 p-1 bg-[#F4EEF8] rounded-xl overflow-x-auto max-w-full">
         {(
           [
             { id: 'users', label: `Students (${adminUsers.length})` },
@@ -153,10 +153,10 @@ export function AdminPanelView({
             key={tab.id}
             type="button"
             onClick={() => setSection(tab.id)}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap tabular-nums shrink-0 ${
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap tabular-nums shrink-0 ${
               section === tab.id
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#8C1D7D] shadow-xs'
+                : 'text-[#524B5E] hover:text-[#1E1B24]'
             }`}
           >
             {tab.label}
@@ -166,10 +166,10 @@ export function AdminPanelView({
 
       {/* Section 1: Registered Students */}
       {section === 'users' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-xl overflow-x-auto">
+        <div className="bg-white border border-[#E9D8EE] rounded-2xl overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[720px]">
             <thead>
-              <tr className="border-b border-[#E2E8F0] text-xs text-slate-500 bg-[#F8FAFC]">
+              <tr className="border-b border-[#E9D8EE] text-xs text-[#787086] bg-[#FAF7FC]">
                 <th className="py-3 px-4 font-medium">Student</th>
                 <th className="py-3 px-4 font-medium">Special Username</th>
                 <th className="py-3 px-4 font-medium">Department / Major</th>
@@ -178,16 +178,16 @@ export function AdminPanelView({
                 <th className="py-3 px-4 font-medium text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
+            <tbody className="divide-y divide-[#F1E6F5] text-sm">
               {adminUsers.map((u) => (
-                <tr key={u.id} className="hover:bg-slate-50/70">
+                <tr key={u.id} className="hover:bg-[#FAF7FC] transition-colors">
                   <td className="py-3.5 px-4">
-                    <p className="font-medium text-slate-900">{u.fullName}</p>
-                    <p className="text-xs text-slate-500">{u.email}</p>
+                    <p className="font-medium text-[#1E1B24]">{u.fullName}</p>
+                    <p className="text-xs text-[#787086]">{u.email}</p>
                   </td>
-                  <td className="py-3.5 px-4 font-mono text-xs text-[#4338CA]">{u.username}</td>
-                  <td className="py-3.5 px-4 text-xs text-slate-600">{u.major}</td>
-                  <td className="py-3.5 px-4 text-xs text-slate-700">{u.role}</td>
+                  <td className="py-3.5 px-4 font-mono text-xs text-[#8C1D7D]">{u.username}</td>
+                  <td className="py-3.5 px-4 text-xs text-[#524B5E]">{u.major}</td>
+                  <td className="py-3.5 px-4 text-xs text-[#1E1B24]">{u.role}</td>
                   <td className="py-3.5 px-4 text-xs font-medium">
                     <span className={u.status === 'Active' ? 'text-emerald-700' : 'text-red-700'}>
                       {u.status}
@@ -197,7 +197,7 @@ export function AdminPanelView({
                     <button
                       type="button"
                       onClick={() => onToggleUserStatus(u.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
                     >
                       {u.status === 'Active' ? (
                         <>
@@ -221,12 +221,12 @@ export function AdminPanelView({
 
       {/* Section 2: Content Moderation */}
       {section === 'moderation' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-xl divide-y divide-slate-100">
+        <div className="bg-white border border-[#E9D8EE] rounded-2xl divide-y divide-[#F1E6F5]">
           {flaggedPosts.length === 0 ? (
             <div className="p-10 text-center">
               <ShieldCheck className="w-7 h-7 text-emerald-600 mx-auto mb-2" />
-              <p className="text-sm font-medium text-slate-900">Moderation queue is clear</p>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-sm font-medium text-[#1E1B24]">Moderation queue is clear</p>
+              <p className="text-xs text-[#787086] mt-1">
                 All community posts comply with academic guidelines.
               </p>
             </div>
@@ -241,11 +241,11 @@ export function AdminPanelView({
                     <ShieldAlert className="w-3.5 h-3.5" />
                     Flagged: {post.flagReason || 'Community policy review'}
                   </p>
-                  <h3 className="text-sm font-semibold text-slate-900">{post.title}</h3>
-                  <p className="text-xs text-slate-600">{post.body}</p>
-                  <p className="text-xs text-slate-500">
+                  <h3 className="text-sm font-semibold text-[#1E1B24]">{post.title}</h3>
+                  <p className="text-xs text-[#524B5E]">{post.body}</p>
+                  <p className="text-xs text-[#787086]">
                     Author: {post.authorName}{' '}
-                    <span className="font-mono text-[#4338CA]">{post.authorUsername}</span> ·{' '}
+                    <span className="font-mono text-[#8C1D7D]">{post.authorUsername}</span> ·{' '}
                     {post.createdAt}
                   </p>
                 </div>
@@ -253,14 +253,14 @@ export function AdminPanelView({
                   <button
                     type="button"
                     onClick={() => onModeratePost(post.id, 'approve')}
-                    className="px-3.5 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 whitespace-nowrap"
+                    className="px-3.5 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition-colors whitespace-nowrap"
                   >
                     Approve Post
                   </button>
                   <button
                     type="button"
                     onClick={() => onModeratePost(post.id, 'remove')}
-                    className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl hover:bg-red-100 transition-colors whitespace-nowrap"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Remove
@@ -274,20 +274,20 @@ export function AdminPanelView({
 
       {/* Section 3: Lost & Found Ticket Control */}
       {section === 'lost-found' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-xl divide-y divide-slate-100">
+        <div className="bg-white border border-[#E9D8EE] rounded-2xl divide-y divide-[#F1E6F5]">
           {lostFoundItems.map((item) => (
             <div
               key={item.id}
               className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
               <div className="space-y-1">
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#787086]">
                   {item.location} · Reported by{' '}
-                  <span className="font-mono text-[#4338CA]">{item.reporterUsername}</span> ·{' '}
+                  <span className="font-mono text-[#8C1D7D]">{item.reporterUsername}</span> ·{' '}
                   {item.reportedAt}
                 </p>
-                <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
-                <p className="text-xs text-slate-600">{item.description}</p>
+                <h3 className="text-sm font-semibold text-[#1E1B24]">{item.title}</h3>
+                <p className="text-xs text-[#524B5E]">{item.description}</p>
               </div>
               <div className="flex items-center gap-3 shrink-0">
                 <span
@@ -295,7 +295,7 @@ export function AdminPanelView({
                     item.status === 'Claimed'
                       ? 'text-emerald-700'
                       : item.status === 'Found'
-                        ? 'text-[#4338CA]'
+                        ? 'text-[#8C1D7D]'
                         : 'text-amber-700'
                   }`}
                 >
@@ -305,7 +305,7 @@ export function AdminPanelView({
                   <button
                     type="button"
                     onClick={() => onUpdateLostFoundStatus(item.id, 'Claimed')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                     Resolve / Claim
@@ -314,7 +314,7 @@ export function AdminPanelView({
                   <button
                     type="button"
                     onClick={() => onUpdateLostFoundStatus(item.id, 'Found')}
-                    className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap"
+                    className="px-3 py-1.5 text-xs font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
                   >
                     Reopen
                   </button>
@@ -327,20 +327,20 @@ export function AdminPanelView({
 
       {/* Section 4: Feedback & Contact Inbox */}
       {section === 'inbox' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-xl divide-y divide-slate-100">
+        <div className="bg-white border border-[#E9D8EE] rounded-2xl divide-y divide-[#F1E6F5]">
           {feedbackList.map((fb) => (
             <div
               key={fb.id}
               className="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
             >
               <div className="space-y-1">
-                <p className="text-xs text-slate-500 tabular-nums">
+                <p className="text-xs text-[#787086] tabular-nums">
                   {fb.category} · {fb.senderName}{' '}
-                  <span className="font-mono text-[#4338CA]">{fb.senderUsername}</span> ·{' '}
+                  <span className="font-mono text-[#8C1D7D]">{fb.senderUsername}</span> ·{' '}
                   {fb.createdAt} · Rating {fb.rating}/5
                 </p>
-                <h3 className="text-sm font-semibold text-slate-900">{fb.subject}</h3>
-                <p className="text-sm text-slate-600 leading-relaxed">{fb.message}</p>
+                <h3 className="text-sm font-semibold text-[#1E1B24]">{fb.subject}</h3>
+                <p className="text-sm text-[#524B5E] leading-relaxed">{fb.message}</p>
               </div>
               <div className="flex items-center gap-3 shrink-0">
                 <span
@@ -353,7 +353,7 @@ export function AdminPanelView({
                 <button
                   type="button"
                   onClick={() => onToggleFeedbackStatus(fb.id)}
-                  className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap"
+                  className="px-3 py-1.5 text-xs font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
                 >
                   {fb.status === 'Resolved' ? 'Reopen' : 'Mark Resolved'}
                 </button>

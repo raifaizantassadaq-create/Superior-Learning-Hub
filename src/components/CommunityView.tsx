@@ -116,24 +116,24 @@ export function CommunityView({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900">
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#1E1B24] tracking-tight">
             Student Community & Exchange
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-[#787086] mt-1">
             Ask academic questions, form project teams, or swap textbooks and annotated notes with
             classmates.
           </p>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#F4EEF8] rounded-xl">
             <button
               type="button"
               onClick={() => setSubTab('discussions')}
-              className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
                 subTab === 'discussions'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#8C1D7D] shadow-xs'
+                  : 'text-[#524B5E] hover:text-[#1E1B24]'
               }`}
             >
               Discussion Feed
@@ -141,10 +141,10 @@ export function CommunityView({
             <button
               type="button"
               onClick={() => setSubTab('exchange')}
-              className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
                 subTab === 'exchange'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#8C1D7D] shadow-xs'
+                  : 'text-[#524B5E] hover:text-[#1E1B24]'
               }`}
             >
               Book & Notes Exchange
@@ -156,7 +156,7 @@ export function CommunityView({
             onClick={() =>
               subTab === 'discussions' ? setShowPostForm(true) : setShowExchangeForm(true)
             }
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#4338CA] hover:bg-indigo-800 rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             {subTab === 'discussions' ? 'New Discussion' : 'List Resource'}
@@ -173,10 +173,10 @@ export function CommunityView({
                 key={subj}
                 type="button"
                 onClick={() => setSubjectFilter(subj)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-3.5 py-1.5 text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 ${
                   subjectFilter === subj
-                    ? 'bg-indigo-50 text-[#4338CA]'
-                    : 'text-slate-600 bg-white border border-slate-200/80 hover:text-slate-900'
+                    ? 'bg-[#F4EEF8] text-[#8C1D7D] border border-[#E9D8EE]'
+                    : 'text-[#524B5E] bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/40 hover:text-[#1E1B24]'
                 }`}
               >
                 {subj}
@@ -191,17 +191,17 @@ export function CommunityView({
               return (
                 <article
                   key={post.id}
-                  className="bg-white border border-slate-200/80 rounded-xl p-5 sm:p-6"
+                  className="bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/40 transition-colors rounded-2xl p-5 sm:p-6"
                 >
                   <div className="flex items-start gap-4">
                     <button
                       type="button"
                       onClick={() => onToggleUpvote(post.id)}
                       aria-label={`Upvote ${post.title}`}
-                      className={`w-12 py-2 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition-colors shrink-0 ${
+                      className={`w-12 py-2 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-colors shrink-0 ${
                         post.upvotedByMe
-                          ? 'bg-indigo-50 border-indigo-200 text-[#4338CA]'
-                          : 'bg-[#F8F9FC] border-slate-200 text-slate-600 hover:border-slate-300'
+                          ? 'bg-[#F4EEF8] border-[#D4B5DF] text-[#8C1D7D]'
+                          : 'bg-[#FAF7FC] border-[#E9D8EE] text-[#524B5E] hover:border-[#8C1D7D]/40 hover:text-[#8C1D7D]'
                       }`}
                     >
                       <ArrowUp className="w-4 h-4" />
@@ -211,26 +211,26 @@ export function CommunityView({
                     </button>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#787086]">
                         <Avatar src={post.authorAvatar} name={post.authorName} size="sm" />
-                        <span className="font-medium text-slate-700">{post.authorName}</span>
-                        <span className="font-mono text-[#4338CA]">{post.authorUsername}</span>
+                        <span className="font-medium text-[#1E1B24]">{post.authorName}</span>
+                        <span className="font-mono text-[#8C1D7D]">{post.authorUsername}</span>
                         <span aria-hidden="true">·</span>
                         <span>{post.subject}</span>
                         <span aria-hidden="true">·</span>
                         <span>{post.createdAt}</span>
                       </div>
 
-                      <h2 className="font-display text-lg font-semibold text-slate-900 mt-2.5 leading-snug">
+                      <h2 className="font-display text-lg font-semibold text-[#1E1B24] mt-2.5 leading-snug">
                         {post.title}
                       </h2>
-                      <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">{post.body}</p>
+                      <p className="text-sm text-[#524B5E] mt-1.5 leading-relaxed">{post.body}</p>
 
-                      <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-4 text-xs">
+                      <div className="mt-4 pt-3 border-t border-[#F1E6F5] flex items-center gap-4 text-xs">
                         <button
                           type="button"
                           onClick={() => setExpandedPostId(isExpanded ? null : post.id)}
-                          className="inline-flex items-center gap-1.5 font-medium text-slate-600 hover:text-[#4338CA] transition-colors"
+                          className="inline-flex items-center gap-1.5 font-medium text-[#524B5E] hover:text-[#8C1D7D] transition-colors"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                           <span className="tabular-nums">
@@ -241,25 +241,25 @@ export function CommunityView({
                       </div>
 
                       {isExpanded && (
-                        <div className="mt-4 pt-4 border-t border-slate-100 space-y-3">
+                        <div className="mt-4 pt-4 border-t border-[#F1E6F5] space-y-3">
                           {post.replies.length === 0 ? (
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-[#787086]">
                               No replies yet. Share your study perspective below.
                             </p>
                           ) : (
                             post.replies.map((reply) => (
                               <div
                                 key={reply.id}
-                                className="pl-4 border-l border-slate-200 space-y-1"
+                                className="pl-4 border-l border-[#E9D8EE] space-y-1"
                               >
-                                <p className="text-xs text-slate-500">
-                                  <strong className="text-slate-800">{reply.authorName}</strong>{' '}
-                                  <span className="font-mono text-[#4338CA]">
+                                <p className="text-xs text-[#787086]">
+                                  <strong className="text-[#1E1B24]">{reply.authorName}</strong>{' '}
+                                  <span className="font-mono text-[#8C1D7D]">
                                     {reply.authorUsername}
                                   </span>{' '}
                                   · {reply.createdAt}
                                 </p>
-                                <p className="text-sm text-slate-700 leading-relaxed">
+                                <p className="text-sm text-[#524B5E] leading-relaxed">
                                   {reply.text}
                                 </p>
                               </div>
@@ -277,11 +277,11 @@ export function CommunityView({
                                 setReplyDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
                               }
                               placeholder="Write a helpful reply..."
-                              className="flex-1 px-3 py-2 text-sm bg-[#F8F9FC] border border-slate-200 rounded-lg focus:border-[#4338CA] focus:bg-white focus:outline-none"
+                              className="flex-1 px-3.5 py-2 text-sm text-[#1E1B24] placeholder:text-[#8E849D] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:border-[#8C1D7D] focus:bg-white focus:outline-none"
                             />
                             <button
                               type="submit"
-                              className="px-3.5 py-2 bg-[#4338CA] hover:bg-indigo-800 text-white text-xs font-medium rounded-lg inline-flex items-center gap-1.5"
+                              className="px-4 py-2 bg-[#8C1D7D] hover:bg-[#7A186D] text-white text-xs font-medium rounded-xl inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                             >
                               <Send className="w-3.5 h-3.5" />
                               Reply
@@ -300,17 +300,17 @@ export function CommunityView({
         <div className="space-y-5">
           {/* Exchange Controls */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#F4EEF8] rounded-xl overflow-x-auto">
               {(['All', 'Textbook', 'Lecture Notes', 'Lab Kit', 'Calculator'] as const).map(
                 (cat) => (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setExchangeCategory(cat)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                       exchangeCategory === cat
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white text-[#8C1D7D] shadow-xs'
+                        : 'text-[#524B5E] hover:text-[#1E1B24]'
                     }`}
                   >
                     {cat}
@@ -320,13 +320,13 @@ export function CommunityView({
             </div>
 
             <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#8E849D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={exchangeSearch}
                 onChange={(e) => setExchangeSearch(e.target.value)}
                 placeholder="Search title, course, @user..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#4338CA] focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 text-sm text-[#1E1B24] placeholder:text-[#8E849D] bg-white border border-[#E9D8EE] rounded-xl focus:border-[#8C1D7D] focus:outline-none"
               />
             </div>
           </div>
@@ -336,31 +336,31 @@ export function CommunityView({
             {filteredExchange.map((item) => (
               <div
                 key={item.id}
-                className="bg-white border border-slate-200/80 rounded-xl p-5 flex flex-col justify-between gap-4"
+                className="bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/40 transition-colors rounded-2xl p-5 flex flex-col justify-between gap-4"
               >
                 <div>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#787086]">
                     {item.category} · {item.course} · {item.condition}
                   </p>
-                  <h3 className="font-display text-base font-semibold text-slate-900 mt-1.5">
+                  <h3 className="font-display text-base font-semibold text-[#1E1B24] mt-1.5">
                     {item.title}
                   </h3>
-                  <p className="text-sm font-medium text-[#4338CA] mt-2">{item.terms}</p>
+                  <p className="text-sm font-medium text-[#8C1D7D] mt-2">{item.terms}</p>
                 </div>
 
-                <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
-                  <div className="text-xs text-slate-500 min-w-0 truncate">
-                    Listed by <strong className="text-slate-700">{item.ownerName}</strong>{' '}
-                    <span className="font-mono text-[#4338CA]">{item.ownerUsername}</span> ·{' '}
+                <div className="pt-4 border-t border-[#F1E6F5] flex items-center justify-between gap-3">
+                  <div className="text-xs text-[#787086] min-w-0 truncate">
+                    Listed by <strong className="text-[#1E1B24]">{item.ownerName}</strong>{' '}
+                    <span className="font-mono text-[#8C1D7D]">{item.ownerUsername}</span> ·{' '}
                     {item.postedAt}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => onToggleClaimExchangeItem(item.id)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                      className={`px-3 py-1.5 text-xs font-medium rounded-xl transition-colors whitespace-nowrap ${
                         item.available
-                          ? 'text-white bg-[#4338CA] hover:bg-indigo-800'
+                          ? 'text-white bg-[#8C1D7D] hover:bg-[#7A186D]'
                           : 'text-emerald-700 bg-emerald-50 border border-emerald-200'
                       }`}
                     >
@@ -369,7 +369,7 @@ export function CommunityView({
                     <button
                       type="button"
                       onClick={() => onMessagePeer(item.ownerUsername)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-[#F8FAFC] border border-slate-200 hover:border-indigo-300 hover:text-[#4338CA] rounded-lg transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] hover:border-[#8C1D7D]/45 hover:text-[#8C1D7D] rounded-xl transition-colors whitespace-nowrap"
                     >
                       <BookCopy className="w-3.5 h-3.5" />
                       Message
@@ -387,40 +387,40 @@ export function CommunityView({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#1E1B24]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
         >
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-xl">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <h3 className="font-display text-lg font-semibold text-slate-900">
+          <div className="bg-white border border-[#E9D8EE] rounded-2xl max-w-lg w-full p-6 shadow-xl">
+            <div className="flex items-center justify-between pb-4 border-b border-[#F1E6F5]">
+              <h3 className="font-display text-lg font-semibold text-[#1E1B24]">
                 Start a Community Discussion
               </h3>
               <button
                 type="button"
                 aria-label="Close"
                 onClick={() => setShowPostForm(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
+                className="p-1.5 text-[#8E849D] hover:text-[#1E1B24] hover:bg-[#F4EEF8] rounded-xl transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handlePostSubmit} className="mt-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Title</label>
+                <label className="block text-sm font-medium text-[#1E1B24] mb-1">Title</label>
                 <input
                   type="text"
                   required
                   value={postTitle}
                   onChange={(e) => setPostTitle(e.target.value)}
                   placeholder="Ask a clear question or share a study topic..."
-                  className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:border-[#4338CA] focus:outline-none"
+                  className="w-full px-3.5 py-2 text-sm text-[#1E1B24] placeholder:text-[#8E849D] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Subject</label>
+                <label className="block text-sm font-medium text-[#1E1B24] mb-1">Subject</label>
                 <select
                   value={postSubject}
                   onChange={(e) => setPostSubject(e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:border-[#4338CA] focus:outline-none"
+                  className="w-full px-3.5 py-2 text-sm text-[#1E1B24] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                 >
                   <option value="Computer Science">Computer Science</option>
                   <option value="Economics">Economics</option>
@@ -430,27 +430,27 @@ export function CommunityView({
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Details</label>
+                <label className="block text-sm font-medium text-[#1E1B24] mb-1">Details</label>
                 <textarea
                   required
                   rows={4}
                   value={postBody}
                   onChange={(e) => setPostBody(e.target.value)}
                   placeholder="Provide context, course number, or what you have tried so far..."
-                  className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:border-[#4338CA] focus:outline-none resize-none"
+                  className="w-full px-3.5 py-2 text-sm text-[#1E1B24] placeholder:text-[#8E849D] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none resize-none"
                 />
               </div>
               <div className="flex justify-end gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowPostForm(false)}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50"
+                  className="px-4 py-2 text-sm font-medium text-[#524B5E] border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-sm font-medium text-white bg-[#4338CA] hover:bg-indigo-800 rounded-lg"
+                  className="px-4 py-2 text-sm font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl transition-colors whitespace-nowrap"
                 >
                   Publish Post
                 </button>
@@ -465,41 +465,41 @@ export function CommunityView({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#1E1B24]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
         >
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-xl">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <h3 className="font-display text-lg font-semibold text-slate-900">
+          <div className="bg-white border border-[#E9D8EE] rounded-2xl max-w-lg w-full p-6 shadow-xl">
+            <div className="flex items-center justify-between pb-4 border-b border-[#F1E6F5]">
+              <h3 className="font-display text-lg font-semibold text-[#1E1B24]">
                 List Book or Study Resource
               </h3>
               <button
                 type="button"
                 aria-label="Close"
                 onClick={() => setShowExchangeForm(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
+                className="p-1.5 text-[#8E849D] hover:text-[#1E1B24] hover:bg-[#F4EEF8] rounded-xl transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleExchangeSubmit} className="mt-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Item Name</label>
+                <label className="block text-sm font-medium text-[#1E1B24] mb-1">Item Name</label>
                 <input
                   type="text"
                   required
                   value={exTitle}
                   onChange={(e) => setExTitle(e.target.value)}
                   placeholder="e.g., Linear Algebra Done Right (4th Ed.)"
-                  className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:border-[#4338CA] focus:outline-none"
+                  className="w-full px-3.5 py-2 text-sm text-[#1E1B24] placeholder:text-[#8E849D] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Category</label>
+                  <label className="block text-sm font-medium text-[#1E1B24] mb-1">Category</label>
                   <select
                     value={exCategory}
                     onChange={(e) => setExCategory(e.target.value as ExchangeItem['category'])}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                    className="w-full px-3 py-2 text-sm text-[#1E1B24] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                   >
                     <option value="Textbook">Textbook</option>
                     <option value="Lecture Notes">Lecture Notes</option>
@@ -508,23 +508,23 @@ export function CommunityView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Course</label>
+                  <label className="block text-sm font-medium text-[#1E1B24] mb-1">Course</label>
                   <input
                     type="text"
                     value={exCourse}
                     onChange={(e) => setExCourse(e.target.value)}
                     placeholder="MATH 220"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                    className="w-full px-3 py-2 text-sm text-[#1E1B24] placeholder:text-[#8E849D] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Condition</label>
+                  <label className="block text-sm font-medium text-[#1E1B24] mb-1">Condition</label>
                   <select
                     value={exCondition}
                     onChange={(e) => setExCondition(e.target.value as ExchangeItem['condition'])}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                    className="w-full px-3 py-2 text-sm text-[#1E1B24] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                   >
                     <option value="Like New">Like New</option>
                     <option value="Annotated">Annotated</option>
@@ -532,7 +532,7 @@ export function CommunityView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label className="block text-sm font-medium text-[#1E1B24] mb-1">
                     Exchange Terms
                   </label>
                   <input
@@ -540,7 +540,7 @@ export function CommunityView({
                     value={exTerms}
                     onChange={(e) => setExTerms(e.target.value)}
                     placeholder="Free, Swap, or $25"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                    className="w-full px-3 py-2 text-sm text-[#1E1B24] placeholder:text-[#8E849D] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                   />
                 </div>
               </div>
@@ -548,13 +548,13 @@ export function CommunityView({
                 <button
                   type="button"
                   onClick={() => setShowExchangeForm(false)}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50"
+                  className="px-4 py-2 text-sm font-medium text-[#524B5E] border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-sm font-medium text-white bg-[#4338CA] hover:bg-indigo-800 rounded-lg"
+                  className="px-4 py-2 text-sm font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl transition-colors whitespace-nowrap"
                 >
                   Post Listing
                 </button>

@@ -45,10 +45,10 @@ export function OverviewView({
       {/* Executive Welcome Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-mono text-slate-500">
+          <p className="text-xs font-mono text-[#787086]">
             {profile.university} · {profile.year}
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1E1B24] mt-1">
             Welcome back, {profile.fullName.split(' ')[0]}
           </h1>
         </div>
@@ -56,7 +56,7 @@ export function OverviewView({
           <button
             type="button"
             onClick={() => onNavigate('ai-assistant')}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#4338CA] hover:bg-indigo-800 rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl transition-colors whitespace-nowrap"
           >
             <Sparkles className="w-4 h-4" />
             Ask AI Assistant
@@ -64,71 +64,71 @@ export function OverviewView({
           <button
             type="button"
             onClick={() => onNavigate('quiz')}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/45 hover:bg-[#FAF7FC] rounded-xl transition-colors whitespace-nowrap"
           >
-            <GraduationCap className="w-4 h-4 text-[#4338CA]" />
+            <GraduationCap className="w-4 h-4 text-[#8C1D7D]" />
             Quick Quiz
           </button>
         </div>
       </div>
 
-      {/* 4 Executive Summary Cards */}
+      {/* 4 Executive Summary Bento Cards */}
       <section
         aria-label="Executive academic overview"
         className="grid grid-cols-2 lg:grid-cols-4 gap-4"
       >
-        <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 hover:border-indigo-200 transition-colors">
-          <p className="text-xs text-slate-500">Study Streak</p>
-          <p className="font-display text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+        <div className="bg-white border border-[#E9D8EE] rounded-2xl p-5 hover:border-[#8C1D7D]/40 transition-colors">
+          <p className="text-xs text-[#787086]">Study Streak</p>
+          <p className="font-display text-2xl font-bold text-[#1E1B24] mt-2 tabular-nums">
             {profile.streakDays} Days
           </p>
-          <p className="text-xs text-slate-500 mt-1 tabular-nums">
+          <p className="text-xs text-[#787086] mt-1 tabular-nums">
             {profile.studyHoursWeek} hrs logged this week
           </p>
         </div>
 
-        <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 hover:border-indigo-200 transition-colors">
-          <p className="text-xs text-slate-500">Quizzes Completed</p>
-          <p className="font-display text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+        <div className="bg-white border border-[#E9D8EE] rounded-2xl p-5 hover:border-[#8C1D7D]/40 transition-colors">
+          <p className="text-xs text-[#787086]">Quizzes Completed</p>
+          <p className="font-display text-2xl font-bold text-[#1E1B24] mt-2 tabular-nums">
             {profile.quizzesCompleted}
           </p>
           <button
             type="button"
             onClick={() => onNavigate('quiz')}
-            className="text-xs font-medium text-[#4338CA] hover:text-indigo-800 mt-1 inline-flex items-center gap-1"
+            className="text-xs font-medium text-[#8C1D7D] hover:text-[#7A186D] mt-1 inline-flex items-center gap-1"
           >
             Generate new quiz
             <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 hover:border-indigo-200 transition-colors">
-          <p className="text-xs text-slate-500">Active Peer Chats</p>
-          <p className="font-display text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+        <div className="bg-white border border-[#E9D8EE] rounded-2xl p-5 hover:border-[#8C1D7D]/40 transition-colors">
+          <p className="text-xs text-[#787086]">Active Peer Chats</p>
+          <p className="font-display text-2xl font-bold text-[#1E1B24] mt-2 tabular-nums">
             {activeChatsCount} Threads
           </p>
           <button
             type="button"
             onClick={() => onNavigate('chat')}
-            className="text-xs font-medium text-[#4338CA] hover:text-indigo-800 mt-1 inline-flex items-center gap-1 tabular-nums"
+            className="text-xs font-medium text-[#8C1D7D] hover:text-[#7A186D] mt-1 inline-flex items-center gap-1 tabular-nums"
           >
             {unreadMessagesCount > 0 ? `${unreadMessagesCount} unread messages` : 'Open Chat Hub'}
             <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 hover:border-indigo-200 transition-colors">
-          <p className="text-xs text-slate-500">Upcoming Deadlines</p>
-          <p className="font-display text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+        <div className="bg-white border border-[#E9D8EE] rounded-2xl p-5 hover:border-[#8C1D7D]/40 transition-colors">
+          <p className="text-xs text-[#787086]">Upcoming Deadlines</p>
+          <p className="font-display text-2xl font-bold text-[#1E1B24] mt-2 tabular-nums">
             {openTasks.length} Open
           </p>
-          <p className="text-xs text-slate-500 mt-1 tabular-nums">
+          <p className="text-xs text-[#787086] mt-1 tabular-nums">
             {openTasks.filter((t) => t.priority === 'High').length} high priority due soon
           </p>
         </div>
       </section>
 
-      {/* Quick-Launch Action Boxes */}
+      {/* Quick-Launch Bento Action Boxes */}
       <section aria-label="Quick launch modules" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           {
@@ -162,16 +162,16 @@ export function OverviewView({
               key={action.title}
               type="button"
               onClick={() => onNavigate(action.tab)}
-              className="group text-left bg-white border border-[#E2E8F0] rounded-xl p-4 hover:border-indigo-300 hover:shadow-sm transition-all flex items-start gap-3.5"
+              className="group text-left bg-white border border-[#E9D8EE] rounded-2xl p-5 hover:border-[#8C1D7D]/45 hover:shadow-sm hover:shadow-[#8C1D7D]/5 transition-all flex items-start gap-3.5"
             >
-              <div className="w-9 h-9 rounded-lg bg-indigo-50 text-[#4338CA] flex items-center justify-center shrink-0 group-hover:bg-[#4338CA] group-hover:text-white transition-colors">
+              <div className="w-10 h-10 rounded-xl bg-[#F4EEF8] text-[#8C1D7D] flex items-center justify-center shrink-0 group-hover:bg-[#8C1D7D] group-hover:text-white transition-colors">
                 <Icon className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-900 group-hover:text-[#4338CA] transition-colors">
+                <p className="text-sm font-semibold text-[#1E1B24] group-hover:text-[#8C1D7D] transition-colors">
                   {action.title}
                 </p>
-                <p className="text-xs text-slate-500 mt-0.5 truncate">{action.subtitle}</p>
+                <p className="text-xs text-[#787086] mt-0.5 truncate">{action.subtitle}</p>
               </div>
             </button>
           );
@@ -180,30 +180,30 @@ export function OverviewView({
 
       {/* Recent Activity Feed + Upcoming Deadlines Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold text-slate-900">
+        <section className="lg:col-span-7 bg-white border border-[#E9D8EE] rounded-2xl overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#F1E6F5] flex items-center justify-between">
+            <h2 className="font-display text-base font-semibold text-[#1E1B24]">
               Recent Activity Feed
             </h2>
-            <span className="text-xs text-slate-500 tabular-nums">
+            <span className="text-xs text-[#787086] tabular-nums">
               {activities.length} updates
             </span>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[#F1E6F5]">
             {activities.map((act) => (
               <button
                 key={act.id}
                 type="button"
                 onClick={() => onNavigate(act.targetTab)}
-                className="w-full text-left px-5 py-4 hover:bg-slate-50/80 transition-colors flex items-start justify-between gap-4"
+                className="w-full text-left px-6 py-4 hover:bg-[#FAF7FC] transition-colors flex items-start justify-between gap-4"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-900">{act.title}</p>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-sm font-medium text-[#1E1B24]">{act.title}</p>
+                  <p className="text-xs text-[#787086] mt-1">
                     {act.category} · {act.detail}
                   </p>
                 </div>
-                <span className="text-xs text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+                <span className="text-xs text-[#8E849D] tabular-nums whitespace-nowrap shrink-0">
                   {act.time}
                 </span>
               </button>
@@ -211,36 +211,36 @@ export function OverviewView({
           </div>
         </section>
 
-        <section className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold text-slate-900">
+        <section className="lg:col-span-5 bg-white border border-[#E9D8EE] rounded-2xl overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#F1E6F5] flex items-center justify-between">
+            <h2 className="font-display text-base font-semibold text-[#1E1B24]">
               Upcoming Deadlines
             </h2>
             <button
               type="button"
               onClick={() => onNavigate('planner')}
-              className="text-xs font-medium text-[#4338CA] hover:text-indigo-800 whitespace-nowrap"
+              className="text-xs font-medium text-[#8C1D7D] hover:text-[#7A186D] whitespace-nowrap"
             >
               Manage Planner
             </button>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[#F1E6F5]">
             {upcomingDeadlines.length === 0 ? (
-              <p className="p-6 text-sm text-slate-500">All scheduled deadlines are complete.</p>
+              <p className="p-6 text-sm text-[#787086]">All scheduled deadlines are complete.</p>
             ) : (
               upcomingDeadlines.map((task) => (
-                <div key={task.id} className="px-5 py-4 flex items-start gap-3">
+                <div key={task.id} className="px-6 py-4 flex items-start gap-3">
                   <button
                     type="button"
                     aria-label={`Complete ${task.title}`}
                     onClick={() => onToggleTask(task.id)}
-                    className="mt-0.5 w-5 h-5 rounded-md border border-slate-300 hover:border-[#4338CA] flex items-center justify-center text-transparent hover:text-[#4338CA] transition-colors shrink-0"
+                    className="mt-0.5 w-5 h-5 rounded-md border border-[#D4B5DF] hover:border-[#8C1D7D] flex items-center justify-center text-transparent hover:text-[#8C1D7D] transition-colors shrink-0"
                   >
                     <Check className="w-3.5 h-3.5" />
                   </button>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-slate-900 leading-snug">{task.title}</p>
-                    <p className="text-xs text-slate-500 mt-1 tabular-nums">
+                    <p className="text-sm font-medium text-[#1E1B24] leading-snug">{task.title}</p>
+                    <p className="text-xs text-[#787086] mt-1 tabular-nums">
                       {task.course} · {task.dueLabel} ·{' '}
                       <span
                         className={
@@ -248,7 +248,7 @@ export function OverviewView({
                             ? 'text-red-600 font-medium'
                             : task.priority === 'Medium'
                               ? 'text-amber-700 font-medium'
-                              : 'text-slate-500'
+                              : 'text-[#787086]'
                         }
                       >
                         {task.priority}

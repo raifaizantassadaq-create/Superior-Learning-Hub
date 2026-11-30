@@ -28,7 +28,7 @@ import { AdminPanelView } from './components/AdminPanelView';
 import { AIAssistantView } from './components/AIAssistantView';
 import { AuthView } from './components/AuthView';
 import { Avatar } from './components/Avatar';
-import { BrandLogo } from './components/BrandLogo';
+import { BrandEmblem, BrandLogo } from './components/BrandLogo';
 import { ChatHubView } from './components/ChatHubView';
 import { CommunityView } from './components/CommunityView';
 import { LandingPage } from './components/LandingPage';
@@ -568,7 +568,7 @@ export default function App() {
       {SIDEBAR_GROUPS.map((group) => (
         <div key={group.category} className="space-y-1">
           {!collapsed && (
-            <p className="px-3 text-[11px] font-semibold text-slate-400 tracking-wide">
+            <p className="px-3 text-[11px] font-semibold text-[#787086] tracking-wide">
               {group.category}
             </p>
           )}
@@ -587,22 +587,22 @@ export default function App() {
                 }}
                 className={`w-full flex items-center ${
                   collapsed ? 'justify-center px-2' : 'justify-between px-3'
-                } py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                } py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                   isActive
-                    ? 'bg-indigo-50 text-[#4338CA]'
-                    : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                    ? 'bg-[#F4EEF8] text-[#8C1D7D]'
+                    : 'text-[#524B5E] hover:bg-[#FAF7FC] hover:text-[#1E1B24]'
                 }`}
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Icon
                     className={`w-4 h-4 shrink-0 ${
-                      isActive ? 'text-[#4338CA]' : 'text-slate-400'
+                      isActive ? 'text-[#8C1D7D]' : 'text-[#8E849D]'
                     }`}
                   />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                 </span>
                 {!collapsed && item.id === 'chat' && totalUnreadMessages > 0 && (
-                  <span className="px-1.5 py-0.5 text-[11px] font-mono font-semibold bg-[#4338CA] text-white rounded-md tabular-nums shrink-0">
+                  <span className="px-1.5 py-0.5 text-[11px] font-mono font-semibold bg-[#8C1D7D] text-white rounded-md tabular-nums shrink-0">
                     {totalUnreadMessages}
                   </span>
                 )}
@@ -615,47 +615,72 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex">
+    <div className="min-h-screen bg-[#FAF7FC] text-[#1E1B24] flex">
       {/* Collapsible Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex lg:flex-col bg-white border-r border-[#E2E8F0] fixed inset-y-0 left-0 z-30 transition-[width] duration-200 ${
-          sidebarCollapsed ? 'w-[76px]' : 'w-64'
+        className={`hidden lg:flex lg:flex-col bg-white border-r border-[#E9D8EE] fixed inset-y-0 left-0 z-30 transition-[width] duration-200 ${
+          sidebarCollapsed ? 'w-[76px]' : 'w-[268px]'
         }`}
       >
-        <div className="h-16 px-4 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab('overview')}
-            className="min-w-0 overflow-hidden"
-          >
-            <BrandLogo compact={sidebarCollapsed} />
-          </button>
-          <button
-            type="button"
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            onClick={() => setSidebarCollapsed((prev) => !prev)}
-            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg shrink-0"
-          >
-            {sidebarCollapsed ? (
-              <ChevronRight className="w-4 h-4" />
-            ) : (
-              <ChevronLeft className="w-4 h-4" />
-            )}
-          </button>
+        <div
+          className={`relative h-16 border-b border-[#E9D8EE] flex items-center shrink-0 ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'
+          }`}
+        >
+          {sidebarCollapsed ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab('overview')}
+                aria-label="Superior Learning Hub Home"
+                className="flex items-center justify-center rounded-full focus:outline-none shrink-0"
+              >
+                <BrandEmblem size="md" className="mx-auto" />
+              </button>
+              <button
+                type="button"
+                aria-label="Expand sidebar"
+                title="Expand sidebar"
+                onClick={() => setSidebarCollapsed(false)}
+                className="absolute -right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white border border-[#E9D8EE] shadow-xs flex items-center justify-center text-[#787086] hover:text-[#8C1D7D] hover:border-[#8C1D7D]/45 hover:bg-[#FAF7FC] transition-colors z-40"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab('overview')}
+                className="flex items-center shrink-0"
+              >
+                <BrandLogo size="sm" />
+              </button>
+              <button
+                type="button"
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+                onClick={() => setSidebarCollapsed(true)}
+                className="p-1.5 text-[#787086] hover:text-[#8C1D7D] hover:bg-[#F4EEF8] rounded-lg shrink-0 transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            </>
+          )}
         </div>
 
         {renderSidebarNav(sidebarCollapsed)}
 
-        <div className="p-2.5 border-t border-[#E2E8F0] space-y-1">
+        <div className="p-2.5 border-t border-[#E9D8EE] space-y-1">
           <button
             type="button"
             title={sidebarCollapsed ? 'Back to Public Landing' : undefined}
             onClick={() => setViewMode('landing')}
             className={`w-full flex items-center ${
               sidebarCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-            } py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors whitespace-nowrap`}
+            } py-2 rounded-xl text-xs font-medium text-[#524B5E] hover:bg-[#F4EEF8] hover:text-[#8C1D7D] transition-colors whitespace-nowrap`}
           >
-            <Home className="w-4 h-4 shrink-0 text-slate-400" />
+            <Home className="w-4 h-4 shrink-0 text-[#8E849D]" />
             {!sidebarCollapsed && <span>Back to Landing Page</span>}
           </button>
         </div>
@@ -665,32 +690,32 @@ export default function App() {
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-[#1E1B24]/40"
             onClick={() => setMobileNavOpen(false)}
           />
           <aside className="relative w-72 max-w-[84vw] bg-white h-full flex flex-col shadow-xl z-10">
-            <div className="h-16 px-4 border-b border-[#E2E8F0] flex items-center justify-between">
-              <BrandLogo />
+            <div className="h-16 px-4 border-b border-[#E9D8EE] flex items-center justify-between">
+              <BrandLogo size="sm" />
               <button
                 type="button"
                 aria-label="Close navigation"
                 onClick={() => setMobileNavOpen(false)}
-                className="p-2 text-slate-500 hover:text-slate-900 rounded-lg"
+                className="p-2 text-[#524B5E] hover:text-[#1E1B24] rounded-lg"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             {renderSidebarNav(false, () => setMobileNavOpen(false))}
-            <div className="p-3 border-t border-[#E2E8F0]">
+            <div className="p-3 border-t border-[#E9D8EE]">
               <button
                 type="button"
                 onClick={() => {
                   setMobileNavOpen(false);
                   setViewMode('landing');
                 }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-[#524B5E] hover:bg-[#F4EEF8] hover:text-[#8C1D7D] rounded-xl"
               >
-                <Home className="w-4 h-4 text-slate-400" />
+                <Home className="w-4 h-4 text-[#8E849D]" />
                 Back to Landing Page
               </button>
             </div>
@@ -701,24 +726,33 @@ export default function App() {
       {/* Main Content Shell */}
       <div
         className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ${
-          sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-64'
+          sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-[268px]'
         }`}
       >
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-20 h-16 bg-white/95 backdrop-blur-xs border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
-          {/* Left: Mobile menu + Global Search */}
+        <header className="sticky top-0 z-20 h-16 bg-white/95 backdrop-blur-xs border-b border-[#E9D8EE] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+          {/* Left: Mobile menu + mobile logo + Global Search */}
           <div className="flex items-center gap-3 flex-1 max-w-lg min-w-0">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg shrink-0"
+              className="lg:hidden p-2 -ml-2 text-[#524B5E] hover:text-[#1E1B24] rounded-lg shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
 
+            <button
+              type="button"
+              onClick={() => setActiveTab('overview')}
+              className="lg:hidden shrink-0"
+              aria-label="Superior Learning Hub Home"
+            >
+              <BrandLogo compact size="sm" />
+            </button>
+
             <div className="relative flex-1 min-w-0">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#8E849D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={globalSearch}
@@ -730,22 +764,22 @@ export default function App() {
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="Search notes, courses, or @usernames..."
                 aria-label="Global search for notes or usernames"
-                className="w-full pl-9 pr-3 py-2 text-sm bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-slate-900 placeholder:text-slate-400 focus:border-[#4338CA] focus:bg-white focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:outline-none"
               />
 
               {/* Live Global Search Results Dropdown */}
               {searchFocused && globalSearch.trim().length > 0 && (
-                <div className="absolute left-0 right-0 mt-1.5 bg-white border border-[#E2E8F0] rounded-xl shadow-xl overflow-hidden z-40">
+                <div className="absolute left-0 right-0 mt-1.5 bg-white border border-[#E9D8EE] rounded-2xl shadow-xl shadow-[#8C1D7D]/10 overflow-hidden z-40">
                   {searchResults.matchedPeers.length === 0 &&
                   searchResults.matchedNotes.length === 0 ? (
-                    <p className="p-4 text-xs text-slate-500">
+                    <p className="p-4 text-xs text-[#787086]">
                       No notes or @usernames found for &ldquo;{globalSearch}&rdquo;.
                     </p>
                   ) : (
-                    <div className="divide-y divide-slate-100">
+                    <div className="divide-y divide-[#F1E6F5]">
                       {searchResults.matchedPeers.length > 0 && (
                         <div className="p-2">
-                          <p className="px-2 py-1 text-[11px] font-semibold text-slate-400">
+                          <p className="px-2 py-1 text-[11px] font-semibold text-[#787086]">
                             Students (@username)
                           </p>
                           {searchResults.matchedPeers.map((peer) => (
@@ -756,17 +790,17 @@ export default function App() {
                                 handleMessagePeerByUsername(peer.username);
                                 setGlobalSearch('');
                               }}
-                              className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 flex items-center justify-between gap-2 text-xs"
+                              className="w-full text-left px-2.5 py-2 rounded-xl hover:bg-[#FAF7FC] flex items-center justify-between gap-2 text-xs"
                             >
-                              <span className="font-medium text-slate-900">{peer.fullName}</span>
-                              <span className="font-mono text-[#4338CA]">{peer.username}</span>
+                              <span className="font-medium text-[#1E1B24]">{peer.fullName}</span>
+                              <span className="font-mono text-[#8C1D7D]">{peer.username}</span>
                             </button>
                           ))}
                         </div>
                       )}
                       {searchResults.matchedNotes.length > 0 && (
                         <div className="p-2">
-                          <p className="px-2 py-1 text-[11px] font-semibold text-slate-400">
+                          <p className="px-2 py-1 text-[11px] font-semibold text-[#787086]">
                             Lecture Notes
                           </p>
                           {searchResults.matchedNotes.map((note) => (
@@ -778,12 +812,12 @@ export default function App() {
                                 setActiveTab('library');
                                 setGlobalSearch('');
                               }}
-                              className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 block"
+                              className="w-full text-left px-2.5 py-2 rounded-xl hover:bg-[#FAF7FC] block"
                             >
-                              <p className="text-xs font-medium text-slate-900 truncate">
+                              <p className="text-xs font-medium text-[#1E1B24] truncate">
                                 {note.title}
                               </p>
-                              <p className="text-[11px] text-slate-500">{note.course}</p>
+                              <p className="text-[11px] text-[#787086]">{note.course}</p>
                             </button>
                           ))}
                         </div>
@@ -806,14 +840,14 @@ export default function App() {
                   closePopovers();
                   setQuickCreateOpen(next);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#4338CA] hover:bg-indigo-800 rounded-lg transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl transition-colors whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Quick Create</span>
               </button>
 
               {quickCreateOpen && (
-                <div className="absolute right-0 mt-2 w-52 bg-white border border-[#E2E8F0] rounded-xl shadow-xl p-1.5 z-40">
+                <div className="absolute right-0 mt-2 w-52 bg-white border border-[#E9D8EE] rounded-2xl shadow-xl shadow-[#8C1D7D]/10 p-1.5 z-40">
                   {[
                     { label: 'New Lecture Note', tab: 'library' as NavTab },
                     { label: 'Schedule Study Task', tab: 'planner' as NavTab },
@@ -828,7 +862,7 @@ export default function App() {
                         setActiveTab(item.tab);
                         setQuickCreateOpen(false);
                       }}
-                      className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-[#4338CA] rounded-lg transition-colors"
+                      className="w-full text-left px-3 py-2 text-xs font-medium text-[#524B5E] hover:bg-[#F4EEF8] hover:text-[#8C1D7D] rounded-xl transition-colors"
                     >
                       {item.label}
                     </button>
@@ -847,31 +881,31 @@ export default function App() {
                   closePopovers();
                   setNotificationsOpen(next);
                 }}
-                className="relative p-2 text-slate-600 hover:text-slate-900 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors"
+                className="relative p-2 text-[#524B5E] hover:text-[#1E1B24] bg-white border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] transition-colors"
               >
                 <Bell className="w-4 h-4" />
                 {unreadNotificationsCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#4338CA] text-white text-[10px] font-mono font-bold flex items-center justify-center tabular-nums">
+                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#8C1D7D] text-white text-[10px] font-mono font-bold flex items-center justify-center tabular-nums">
                     {unreadNotificationsCount}
                   </span>
                 )}
               </button>
 
               {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white border border-[#E2E8F0] rounded-xl shadow-xl overflow-hidden z-40">
-                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-900">Notifications</span>
+                <div className="absolute right-0 mt-2 w-80 bg-white border border-[#E9D8EE] rounded-2xl shadow-xl shadow-[#8C1D7D]/10 overflow-hidden z-40">
+                  <div className="px-4 py-3 border-b border-[#F1E6F5] flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#1E1B24]">Notifications</span>
                     <button
                       type="button"
                       onClick={() =>
                         setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
                       }
-                      className="text-[11px] font-medium text-[#4338CA] hover:text-indigo-800"
+                      className="text-[11px] font-medium text-[#8C1D7D] hover:text-[#7A186D]"
                     >
                       Mark all read
                     </button>
                   </div>
-                  <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                  <div className="divide-y divide-[#F1E6F5] max-h-72 overflow-y-auto">
                     {notifications.map((n) => (
                       <button
                         key={n.id}
@@ -883,15 +917,15 @@ export default function App() {
                           setActiveTab(n.targetTab);
                           setNotificationsOpen(false);
                         }}
-                        className={`w-full text-left p-3.5 hover:bg-slate-50 transition-colors block ${
-                          !n.read ? 'bg-indigo-50/40' : ''
+                        className={`w-full text-left p-3.5 hover:bg-[#FAF7FC] transition-colors block ${
+                          !n.read ? 'bg-[#F4EEF8]/55' : ''
                         }`}
                       >
-                        <p className="text-xs font-semibold text-slate-900 leading-snug">
+                        <p className="text-xs font-semibold text-[#1E1B24] leading-snug">
                           {n.title}
                         </p>
-                        <p className="text-[11px] text-slate-500 mt-1">{n.detail}</p>
-                        <p className="text-[10px] text-slate-400 mt-1 tabular-nums">{n.time}</p>
+                        <p className="text-[11px] text-[#524B5E] mt-1">{n.detail}</p>
+                        <p className="text-[10px] text-[#787086] mt-1 tabular-nums">{n.time}</p>
                       </button>
                     ))}
                   </div>
@@ -906,7 +940,7 @@ export default function App() {
                 closePopovers();
                 setShowProModal(true);
               }}
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-indigo-200 bg-indigo-50 text-[#4338CA] hover:bg-indigo-100 transition-colors whitespace-nowrap"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-[#E9D8EE] bg-[#F4EEF8] text-[#8C1D7D] hover:bg-[#ECE0F4] transition-colors whitespace-nowrap"
             >
               <CreditCard className="w-3.5 h-3.5" />
               {profile.plan === 'Superior Pro' ? 'Superior Pro' : 'Upgrade Pro'}
@@ -921,21 +955,21 @@ export default function App() {
                   closePopovers();
                   setProfileMenuOpen(next);
                 }}
-                className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-lg border border-transparent hover:border-[#E2E8F0] hover:bg-slate-50 transition-colors"
+                className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-xl border border-transparent hover:border-[#E9D8EE] hover:bg-[#FAF7FC] transition-colors"
               >
                 <Avatar src={profile.avatar} name={profile.fullName} size="sm" />
-                <span className="hidden sm:inline text-xs font-mono font-medium text-slate-700 whitespace-nowrap">
+                <span className="hidden sm:inline text-xs font-mono font-medium text-[#524B5E] whitespace-nowrap">
                   {profile.username}
                 </span>
               </button>
 
               {profileMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white border border-[#E2E8F0] rounded-xl shadow-xl p-1.5 z-40">
-                  <div className="px-3 py-2 border-b border-slate-100 mb-1">
-                    <p className="text-xs font-semibold text-slate-900 truncate">
+                <div className="absolute right-0 mt-2 w-56 bg-white border border-[#E9D8EE] rounded-2xl shadow-xl shadow-[#8C1D7D]/10 p-1.5 z-40">
+                  <div className="px-3 py-2 border-b border-[#F1E6F5] mb-1">
+                    <p className="text-xs font-semibold text-[#1E1B24] truncate">
                       {profile.fullName}
                     </p>
-                    <p className="text-[11px] font-mono text-[#4338CA] truncate">
+                    <p className="text-[11px] font-mono text-[#8C1D7D] truncate">
                       {profile.username}
                     </p>
                   </div>
@@ -945,9 +979,9 @@ export default function App() {
                       setActiveTab('profile');
                       setProfileMenuOpen(false);
                     }}
-                    className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-[#524B5E] hover:bg-[#FAF7FC] hover:text-[#1E1B24] rounded-xl flex items-center gap-2"
                   >
-                    <User className="w-3.5 h-3.5 text-slate-400" />
+                    <User className="w-3.5 h-3.5 text-[#8E849D]" />
                     My Profile & Badges
                   </button>
                   <button
@@ -956,9 +990,9 @@ export default function App() {
                       setShowProModal(true);
                       setProfileMenuOpen(false);
                     }}
-                    className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-[#524B5E] hover:bg-[#FAF7FC] hover:text-[#1E1B24] rounded-xl flex items-center gap-2"
                   >
-                    <CreditCard className="w-3.5 h-3.5 text-slate-400" />
+                    <CreditCard className="w-3.5 h-3.5 text-[#8E849D]" />
                     Pro Membership
                   </button>
                   <button
@@ -968,9 +1002,9 @@ export default function App() {
                       setViewMode('auth');
                       setProfileMenuOpen(false);
                     }}
-                    className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-[#524B5E] hover:bg-[#FAF7FC] hover:text-[#1E1B24] rounded-xl flex items-center gap-2"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-slate-400" />
+                    <Sparkles className="w-3.5 h-3.5 text-[#8E849D]" />
                     Switch / Register @username
                   </button>
                   <button
@@ -979,7 +1013,7 @@ export default function App() {
                       setViewMode('landing');
                       setProfileMenuOpen(false);
                     }}
-                    className="w-full text-left px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg flex items-center gap-2 mt-1 border-t border-slate-100 pt-2"
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-xl flex items-center gap-2 mt-1 border-t border-[#F1E6F5] pt-2"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     Sign Out to Landing

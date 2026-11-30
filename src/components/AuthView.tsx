@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { ASSETS, TAKEN_USERNAMES } from '../data/mockData';
 import type { StudentProfile } from '../types';
-import { BrandLogo } from './BrandLogo';
+import { BrandEmblem, BrandLogo } from './BrandLogo';
 
 interface AuthViewProps {
   initialMode?: 'login' | 'signup';
@@ -38,7 +38,6 @@ export function AuthView({
   const [password, setPassword] = useState('');
   const [rawUsername, setRawUsername] = useState('hamza_cs');
   const [showPassword, setShowPassword] = useState(false);
-  const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const normalizedHandle = rawUsername
@@ -109,8 +108,21 @@ export function AuthView({
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
-      <header className="w-full border-b border-[#E2E8F0] bg-white px-6 py-4 flex items-center justify-between gap-6">
+    <div className="relative min-h-screen bg-[#FAF7FC] text-[#16121C] flex flex-col isolate">
+      {/* Clearly Visible Academic Campus Background Layer */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none"
+      >
+        <img
+          src={ASSETS.campusHero}
+          alt=""
+          className="w-full h-full object-cover object-center brightness-[1.06]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-white/68 via-white/35 to-white/20" />
+      </div>
+
+      <header className="w-full border-b border-[#E9D8EE] bg-white px-6 py-3.5 flex items-center justify-between gap-6 shadow-xs">
         <button type="button" onClick={onReturnToLanding} className="shrink-0">
           <BrandLogo />
         </button>
@@ -119,14 +131,14 @@ export function AuthView({
           <button
             type="button"
             onClick={onLaunchDemo}
-            className="px-3.5 py-2 text-xs font-medium text-[#4338CA] bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors whitespace-nowrap"
+            className="px-3.5 py-2 text-xs font-medium text-[#8C1D7D] bg-[#F4EEF8] hover:bg-[#ECE0F4] rounded-xl transition-colors whitespace-nowrap"
           >
-            Launch Demo Dashboard
+            Preview Dashboard
           </button>
           <button
             type="button"
             onClick={onReturnToLanding}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to Home
@@ -134,65 +146,47 @@ export function AuthView({
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-        {/* Left editorial academic showcase */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+        {/* Left open floating brand intro directly over rich campus backdrop */}
         <motion.section
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-[#E2E8F0] bg-slate-900 min-h-[300px] lg:min-h-[620px] flex flex-col justify-end"
+          className="lg:col-span-5 space-y-5"
         >
-          {!heroImgFailed ? (
-            <img
-              src={ASSETS.campusHero}
-              alt="Sunlit university library reading room"
-              referrerPolicy="no-referrer"
-              onError={() => setHeroImgFailed(true)}
-              className="absolute inset-0 w-full h-full object-cover"
-            />
-          ) : (
-            <div className="absolute inset-0 bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900" />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-slate-950/15" />
+          <div className="inline-flex items-center gap-3 pr-4 pl-1.5 py-1.5 rounded-full bg-white border border-[#E9D8EE] shadow-sm">
+            <BrandEmblem size="sm" />
+            <span className="text-xs font-mono font-semibold text-[#8C1D7D]">
+              Superior Learning Hub
+            </span>
+          </div>
 
-          <div className="relative z-10 p-8 lg:p-10 text-white space-y-5">
-            <p className="text-xs font-mono tracking-wide text-indigo-200">
-              Superior Learning Hub · LEARN. GROW. LEAD.
-            </p>
-            <h1 className="font-display text-3xl lg:text-4xl font-semibold leading-tight max-w-md">
-              Claim your campus @username and unlock your study workspace.
+          <div className="space-y-4">
+            <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-[#16121C] leading-[1.12] [text-shadow:0_2px_18px_rgba(255,255,255,0.95)]">
+              Claim your campus @username and enter your workspace.
             </h1>
-            <p className="text-sm lg:text-base text-slate-200 leading-relaxed max-w-md">
-              Sync lecture notes, generate Gemini practice quizzes, coordinate deadlines, and call
-              study partners across every university department.
+            <p className="text-base sm:text-lg font-medium text-[#2A2433] leading-relaxed max-w-md [text-shadow:0_1px_16px_rgba(255,255,255,0.95)]">
+              Keep lecture notes, AI study guidance, practice quizzes, and real-time peer calls
+              organized in one calm academic hub.
             </p>
-            <div className="pt-4 border-t border-white/15 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-200">
-              <span>AI Study Assistant</span>
-              <span aria-hidden="true">·</span>
-              <span>Smart Planner</span>
-              <span aria-hidden="true">·</span>
-              <span>@username Chat & Calls</span>
-              <span aria-hidden="true">·</span>
-              <span>Campus Exchange</span>
-            </div>
           </div>
         </motion.section>
 
-        {/* Right authentication card */}
+        {/* Right solid white authentication card */}
         <motion.section
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.05 }}
-          className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 lg:p-10 flex flex-col justify-between"
+          className="lg:col-span-7 w-full max-w-xl lg:ml-auto bg-white shadow-xl shadow-[#16121C]/12 border border-[#E9D8EE] rounded-3xl p-6 sm:p-8 lg:p-10 flex flex-col justify-between"
         >
           <div>
             <div className="mb-6">
-              <h2 className="font-display text-2xl font-semibold text-slate-900">
+              <h2 className="font-display text-2xl font-semibold text-[#1E1B24]">
                 {mode === 'signup' ? 'Create your student account' : 'Sign in to Superior Learning Hub'}
               </h2>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-sm text-[#787086] mt-1">
                 {mode === 'signup'
-                  ? 'Set up your university profile and claim a unique Special Username.'
+                  ? 'Set up your university profile and reserve a unique Special Username.'
                   : 'Welcome back. Enter your university email to access your dashboard.'}
               </p>
             </div>
@@ -200,7 +194,7 @@ export function AuthView({
             <div
               role="tablist"
               aria-label="Authentication mode"
-              className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg mb-6"
+              className="grid grid-cols-2 gap-1 p-1 bg-[#F4EEF8] rounded-xl mb-6"
             >
               <button
                 type="button"
@@ -210,10 +204,10 @@ export function AuthView({
                   setMode('signup');
                   setErrorMsg(null);
                 }}
-                className={`py-2 px-4 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+                className={`py-2 px-4 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                   mode === 'signup'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-[#8C1D7D] shadow-xs'
+                    : 'text-[#524B5E] hover:text-[#1E1B24]'
                 }`}
               >
                 Sign Up
@@ -226,10 +220,10 @@ export function AuthView({
                   setMode('login');
                   setErrorMsg(null);
                 }}
-                className={`py-2 px-4 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+                className={`py-2 px-4 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                   mode === 'login'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-[#8C1D7D] shadow-xs'
+                    : 'text-[#524B5E] hover:text-[#1E1B24]'
                 }`}
               >
                 Login
@@ -239,7 +233,7 @@ export function AuthView({
             {errorMsg && (
               <div
                 role="alert"
-                className="mb-5 px-4 py-3 rounded-lg border border-red-200 bg-red-50 text-sm text-red-700 flex items-center gap-2.5"
+                className="mb-5 px-4 py-3 rounded-xl border border-red-200 bg-red-50 text-sm text-red-700 flex items-center gap-2.5"
               >
                 <XCircle className="w-4 h-4 shrink-0" />
                 <span>{errorMsg}</span>
@@ -252,19 +246,19 @@ export function AuthView({
                   <div>
                     <label
                       htmlFor="auth-fullname"
-                      className="block text-xs font-medium text-slate-700 mb-1.5"
+                      className="block text-xs font-medium text-[#524B5E] mb-1.5"
                     >
                       Full Name
                     </label>
                     <div className="relative">
-                      <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <User className="w-4 h-4 text-[#8E849D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         id="auth-fullname"
                         type="text"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Hamza Tariq"
-                        className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-lg text-slate-900 placeholder:text-slate-400 focus:border-[#4338CA] focus:outline-none"
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                       />
                     </div>
                   </div>
@@ -272,19 +266,19 @@ export function AuthView({
                   <div>
                     <label
                       htmlFor="auth-university"
-                      className="block text-xs font-medium text-slate-700 mb-1.5"
+                      className="block text-xs font-medium text-[#524B5E] mb-1.5"
                     >
                       University / Department
                     </label>
                     <div className="relative">
-                      <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Building2 className="w-4 h-4 text-[#8E849D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         id="auth-university"
                         type="text"
                         value={university}
                         onChange={(e) => setUniversity(e.target.value)}
                         placeholder="Superior Univ. · CS"
-                        className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-lg text-slate-900 placeholder:text-slate-400 focus:border-[#4338CA] focus:outline-none"
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                       />
                     </div>
                   </div>
@@ -296,30 +290,30 @@ export function AuthView({
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <label
                       htmlFor="auth-username"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-medium text-[#524B5E]"
                     >
                       Special Username (Required)
                     </label>
                     {usernameStatus.state === 'available' && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 whitespace-nowrap">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         {usernameStatus.label}
                       </span>
                     )}
                     {usernameStatus.state === 'taken' && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-medium bg-red-50 text-red-700 border border-red-200/80 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-red-700 whitespace-nowrap">
                         <XCircle className="w-3.5 h-3.5" />
                         {usernameStatus.label}
                       </span>
                     )}
                     {(usernameStatus.state === 'invalid' || usernameStatus.state === 'empty') && (
-                      <span className="text-xs text-slate-500 whitespace-nowrap">
+                      <span className="text-xs text-[#787086] whitespace-nowrap">
                         {usernameStatus.label}
                       </span>
                     )}
                   </div>
                   <div className="relative">
-                    <span className="font-mono text-sm font-semibold text-[#4338CA] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">
+                    <span className="font-mono text-sm font-semibold text-[#8C1D7D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">
                       @
                     </span>
                     <input
@@ -328,15 +322,15 @@ export function AuthView({
                       value={rawUsername}
                       onChange={(e) => setRawUsername(e.target.value.replace(/^@+/, ''))}
                       placeholder="hamza_cs"
-                      className="w-full pl-8 pr-4 py-2.5 text-sm font-mono bg-white border border-[#E2E8F0] rounded-lg text-slate-900 placeholder:text-slate-400 focus:border-[#4338CA] focus:outline-none"
+                      className="w-full pl-8 pr-4 py-2.5 text-sm font-mono bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                     />
                   </div>
-                  <p className="text-xs text-slate-500 mt-1.5">
+                  <p className="text-xs text-[#787086] mt-1.5">
                     Classmates search and call you via{' '}
-                    <span className="font-mono text-slate-700">
+                    <span className="font-mono text-[#1E1B24]">
                       @{normalizedHandle || 'hamza_cs'}
                     </span>
-                    . Try typing <span className="font-mono text-slate-700">maya_lin</span> to test
+                    . Try typing <span className="font-mono text-[#1E1B24]">maya_lin</span> to test
                     taken-handle detection.
                   </p>
                 </div>
@@ -345,19 +339,19 @@ export function AuthView({
               <div>
                 <label
                   htmlFor="auth-email"
-                  className="block text-xs font-medium text-slate-700 mb-1.5"
+                  className="block text-xs font-medium text-[#524B5E] mb-1.5"
                 >
                   University Email
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Mail className="w-4 h-4 text-[#8E849D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="auth-email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={currentUser.email}
-                    className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-lg text-slate-900 placeholder:text-slate-400 focus:border-[#4338CA] focus:outline-none"
+                    className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                   />
                 </div>
               </div>
@@ -365,25 +359,25 @@ export function AuthView({
               <div>
                 <label
                   htmlFor="auth-password"
-                  className="block text-xs font-medium text-slate-700 mb-1.5"
+                  className="block text-xs font-medium text-[#524B5E] mb-1.5"
                 >
                   Password
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="w-4 h-4 text-[#8E849D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="auth-password"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={mode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'}
-                    className="w-full pl-10 pr-11 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-lg text-slate-900 placeholder:text-slate-400 focus:border-[#4338CA] focus:outline-none"
+                    className="w-full pl-10 pr-11 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                   />
                   <button
                     type="button"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8E849D] hover:text-[#1E1B24] p-1"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -392,7 +386,7 @@ export function AuthView({
 
               <button
                 type="submit"
-                className="w-full mt-2 py-2.5 px-4 bg-[#4338CA] hover:bg-indigo-800 text-white text-sm font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-2"
+                className="w-full mt-2 py-2.5 px-4 bg-[#8C1D7D] hover:bg-[#7A186D] text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center justify-center gap-2"
               >
                 <span>
                   {mode === 'signup' ? 'Create Account & Enter Dashboard' : 'Sign In to Dashboard'}
@@ -402,12 +396,12 @@ export function AuthView({
             </form>
           </div>
 
-          <div className="mt-8 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+          <div className="mt-8 pt-5 border-t border-[#F1E6F5] flex flex-wrap items-center justify-between gap-3 text-xs text-[#787086]">
             <span>Want to explore immediately?</span>
             <button
               type="button"
               onClick={onLaunchDemo}
-              className="font-medium text-[#4338CA] hover:text-indigo-800 whitespace-nowrap"
+              className="font-medium text-[#8C1D7D] hover:text-[#7A186D] whitespace-nowrap"
             >
               Launch Demo Dashboard ({currentUser.username}) →
             </button>

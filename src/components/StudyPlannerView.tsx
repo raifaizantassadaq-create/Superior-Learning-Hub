@@ -72,56 +72,56 @@ export function StudyPlannerView({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1E1B24]">
             Smart Study Planner
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-[#787086] mt-1">
             Schedule study blocks, prioritize upcoming assignments, and track weekly completion.
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-sm text-slate-600 tabular-nums">
+        <div className="flex items-center gap-4 text-sm text-[#524B5E] tabular-nums">
           <span>
-            <strong className="text-slate-900">{completedCount}</strong> of {tasks.length} done
+            <strong className="text-[#1E1B24]">{completedCount}</strong> of {tasks.length} done
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            <strong className="text-slate-900">{(totalMinutesRemaining / 60).toFixed(1)} hrs</strong>{' '}
+            <strong className="text-[#1E1B24]">{(totalMinutesRemaining / 60).toFixed(1)} hrs</strong>{' '}
             remaining
           </span>
         </div>
       </div>
 
       {/* Progress Tracker Card */}
-      <section className="bg-white border border-slate-200/80 rounded-xl p-5">
+      <section className="bg-white border border-[#E9D8EE] rounded-2xl p-5 sm:p-6">
         <div className="flex items-center justify-between gap-4 mb-2.5">
-          <span className="text-sm font-medium text-slate-900">Weekly Study Completion</span>
-          <span className="font-mono text-sm font-semibold text-[#4338CA] tabular-nums">
+          <span className="text-sm font-medium text-[#1E1B24]">Weekly Study Completion</span>
+          <span className="font-mono text-sm font-semibold text-[#8C1D7D] tabular-nums">
             {completionPct}%
           </span>
         </div>
-        <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+        <div className="w-full h-2.5 bg-[#F4EEF8] rounded-full overflow-hidden">
           <div
-            className="h-full bg-[#4338CA] rounded-full transition-all duration-300"
+            className="h-full bg-[#8C1D7D] rounded-full transition-all duration-300"
             style={{ width: `${completionPct}%` }}
           />
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-500 tabular-nums">
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[#787086] tabular-nums">
           <span>
             High priority open:{' '}
-            <strong className="text-slate-700">
+            <strong className="text-[#1E1B24]">
               {tasks.filter((t) => !t.completed && t.priority === 'High').length}
             </strong>
           </span>
           <span>
             Medium priority open:{' '}
-            <strong className="text-slate-700">
+            <strong className="text-[#1E1B24]">
               {tasks.filter((t) => !t.completed && t.priority === 'Medium').length}
             </strong>
           </span>
           <span>
             Low priority open:{' '}
-            <strong className="text-slate-700">
+            <strong className="text-[#1E1B24]">
               {tasks.filter((t) => !t.completed && t.priority === 'Low').length}
             </strong>
           </span>
@@ -130,36 +130,36 @@ export function StudyPlannerView({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Add New Task Form */}
-        <section className="lg:col-span-4 bg-white border border-slate-200/80 rounded-xl p-5">
-          <h2 className="font-display text-base font-semibold text-slate-900 mb-4">
+        <section className="lg:col-span-4 bg-white border border-[#E9D8EE] rounded-2xl p-5 sm:p-6">
+          <h2 className="font-display text-base font-semibold text-[#1E1B24] mb-4">
             Schedule Study Task
           </h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Task Title</label>
+              <label className="block text-xs font-medium text-[#524B5E] mb-1">Task Title</label>
               <input
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g., Review Ch. 6 Graph Algorithms"
-                className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-lg focus:border-[#4338CA] focus:outline-none"
+                className="w-full px-3.5 py-2 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Course</label>
+                <label className="block text-xs font-medium text-[#524B5E] mb-1">Course</label>
                 <input
                   type="text"
                   value={course}
                   onChange={(e) => setCourse(e.target.value)}
                   placeholder="CS 301"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-[#4338CA] focus:outline-none"
+                  className="w-full px-3 py-2 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-[#524B5E] mb-1">
                   Duration (min)
                 </label>
                 <input
@@ -169,33 +169,33 @@ export function StudyPlannerView({
                   step={15}
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-lg focus:border-[#4338CA] focus:outline-none"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Due Date</label>
+              <label className="block text-xs font-medium text-[#524B5E] mb-1">Due Date</label>
               <input
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm font-mono tabular-nums border border-slate-200 rounded-lg focus:border-[#4338CA] focus:outline-none"
+                className="w-full px-3.5 py-2 text-sm font-mono tabular-nums bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">Priority</label>
-              <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg">
+              <label className="block text-xs font-medium text-[#524B5E] mb-1.5">Priority</label>
+              <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#F4EEF8] rounded-xl">
                 {(['High', 'Medium', 'Low'] as const).map((level) => (
                   <button
                     key={level}
                     type="button"
                     onClick={() => setPriority(level)}
-                    className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
+                    className={`py-1.5 text-xs font-medium rounded-lg transition-colors ${
                       priority === level
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white text-[#8C1D7D] shadow-xs'
+                        : 'text-[#524B5E] hover:text-[#1E1B24]'
                     }`}
                   >
                     {level}
@@ -206,7 +206,7 @@ export function StudyPlannerView({
 
             <button
               type="submit"
-              className="w-full py-2.5 px-4 bg-[#4338CA] hover:bg-indigo-800 text-white text-sm font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 bg-[#8C1D7D] hover:bg-[#7A186D] text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center justify-center gap-2"
             >
               <Plus className="w-4 h-4" />
               Add to Planner
@@ -215,18 +215,18 @@ export function StudyPlannerView({
         </section>
 
         {/* Right: Filterable Task List */}
-        <section className="lg:col-span-8 bg-white border border-slate-200/80 rounded-xl overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+        <section className="lg:col-span-8 bg-white border border-[#E9D8EE] rounded-2xl overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-[#F1E6F5] flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#F4EEF8] rounded-xl">
               {(['All', 'Today', 'Upcoming', 'Completed'] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => setBucketFilter(tab)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
                     bucketFilter === tab
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-[#8C1D7D] shadow-xs'
+                      : 'text-[#524B5E] hover:text-[#1E1B24]'
                   }`}
                 >
                   {tab}
@@ -238,7 +238,7 @@ export function StudyPlannerView({
               aria-label="Filter by priority"
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value as 'All' | TaskPriority)}
-              className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg focus:border-[#4338CA] focus:outline-none"
+              className="px-3 py-1.5 text-xs font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl focus:border-[#8C1D7D] focus:outline-none"
             >
               <option value="All">All Priorities</option>
               <option value="High">High Priority</option>
@@ -247,12 +247,12 @@ export function StudyPlannerView({
             </select>
           </div>
 
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[#F1E6F5]">
             {filteredTasks.length === 0 ? (
               <div className="p-10 text-center">
-                <Calendar className="w-7 h-7 text-slate-300 mx-auto mb-2" />
-                <p className="text-sm font-medium text-slate-700">No tasks in this view</p>
-                <p className="text-xs text-slate-500 mt-1">
+                <Calendar className="w-7 h-7 text-[#D4B5DF] mx-auto mb-2" />
+                <p className="text-sm font-medium text-[#524B5E]">No tasks in this view</p>
+                <p className="text-xs text-[#787086] mt-1">
                   Switch filters or add a new study task on the left.
                 </p>
               </div>
@@ -260,8 +260,8 @@ export function StudyPlannerView({
               filteredTasks.map((task) => (
                 <div
                   key={task.id}
-                  className={`p-4 sm:px-5 flex items-start sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors ${
-                    task.completed ? 'bg-slate-50/40' : ''
+                  className={`p-4 sm:px-5 flex items-start sm:items-center justify-between gap-4 hover:bg-[#FAF7FC] transition-colors ${
+                    task.completed ? 'bg-[#FAF7FC]/60' : ''
                   }`}
                 >
                   <div className="flex items-start gap-3.5 min-w-0 flex-1">
@@ -271,8 +271,8 @@ export function StudyPlannerView({
                       onClick={() => onToggleTask(task.id)}
                       className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
                         task.completed
-                          ? 'bg-[#4338CA] border-[#4338CA] text-white'
-                          : 'border-slate-300 hover:border-[#4338CA] text-transparent'
+                          ? 'bg-[#8C1D7D] border-[#8C1D7D] text-white'
+                          : 'border-[#D4B5DF] hover:border-[#8C1D7D] text-transparent'
                       }`}
                     >
                       <Check className="w-3.5 h-3.5" />
@@ -281,12 +281,12 @@ export function StudyPlannerView({
                     <div className="min-w-0 flex-1">
                       <p
                         className={`text-sm font-medium leading-snug ${
-                          task.completed ? 'line-through text-slate-400' : 'text-slate-900'
+                          task.completed ? 'line-through text-[#8E849D]' : 'text-[#1E1B24]'
                         }`}
                       >
                         {task.title}
                       </p>
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 mt-1 tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#787086] mt-1 tabular-nums">
                         <span>{task.course}</span>
                         <span aria-hidden="true">·</span>
                         <span>{task.dueLabel}</span>
@@ -304,12 +304,12 @@ export function StudyPlannerView({
                       aria-label={`Priority for ${task.title}`}
                       value={task.priority}
                       onChange={(e) => onUpdatePriority(task.id, e.target.value as TaskPriority)}
-                      className={`px-2.5 py-1 text-xs font-medium rounded-md border bg-white focus:outline-none ${
+                      className={`px-2.5 py-1 text-xs font-medium rounded-lg border bg-white focus:outline-none ${
                         task.priority === 'High'
                           ? 'text-red-700 border-red-200'
                           : task.priority === 'Medium'
                             ? 'text-amber-700 border-amber-200'
-                            : 'text-slate-600 border-slate-200'
+                            : 'text-[#524B5E] border-[#E9D8EE]'
                       }`}
                     >
                       <option value="High">High</option>
@@ -321,7 +321,7 @@ export function StudyPlannerView({
                       type="button"
                       aria-label="Delete task"
                       onClick={() => onDeleteTask(task.id)}
-                      className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors"
+                      className="p-1.5 text-[#8E849D] hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

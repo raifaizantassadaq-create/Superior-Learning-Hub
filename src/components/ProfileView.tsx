@@ -58,23 +58,23 @@ export function ProfileView({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#1E1B24] tracking-tight">
             Student Profile, Badges & Pro
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-[#787086] mt-1">
             Customize your academic @username portfolio, track achievement milestones, or manage
             your Superior Pro plan.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg shrink-0">
+        <div className="inline-flex items-center gap-1 p-1 bg-[#F4EEF8] rounded-xl shrink-0">
           <button
             type="button"
             onClick={() => setSubTab('profile')}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
               subTab === 'profile'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#8C1D7D] shadow-xs'
+                : 'text-[#524B5E] hover:text-[#1E1B24]'
             }`}
           >
             Profile & Badges
@@ -82,10 +82,10 @@ export function ProfileView({
           <button
             type="button"
             onClick={() => setSubTab('feedback')}
-            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
               subTab === 'feedback'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-[#8C1D7D] shadow-xs'
+                : 'text-[#524B5E] hover:text-[#1E1B24]'
             }`}
           >
             Feedback & Suggestions
@@ -95,19 +95,19 @@ export function ProfileView({
 
       {subTab === 'profile' ? (
         <div className="space-y-6">
-          <section className="bg-white border border-[#E2E8F0] rounded-xl p-6 flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+          <section className="bg-white border border-[#E9D8EE] rounded-2xl p-6 flex flex-col lg:flex-row lg:items-start justify-between gap-6">
             <div className="flex flex-col sm:flex-row items-start gap-5 flex-1">
               <Avatar src={profile.avatar} name={profile.fullName} size="xl" />
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <h2 className="font-display text-xl font-semibold text-slate-900">
+                  <h2 className="font-display text-xl font-semibold text-[#1E1B24]">
                     {profile.fullName}
                   </h2>
-                  <span className="font-mono text-sm font-medium text-[#4338CA]">
+                  <span className="font-mono text-sm font-medium text-[#8C1D7D]">
                     {profile.username}
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-[#787086] mt-1">
                   {profile.university} · {profile.year} · {profile.email}
                 </p>
 
@@ -117,13 +117,13 @@ export function ProfileView({
                       rows={3}
                       value={bioDraft}
                       onChange={(e) => setBioDraft(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-lg focus:border-[#4338CA] focus:outline-none resize-none"
+                      className="w-full px-3.5 py-2 text-sm text-[#1E1B24] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none resize-none"
                     />
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={handleSaveBio}
-                        className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#4338CA] rounded-lg hover:bg-indigo-800"
+                        className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#8C1D7D] rounded-xl hover:bg-[#7A186D] transition-colors whitespace-nowrap"
                       >
                         Save Bio
                       </button>
@@ -133,7 +133,7 @@ export function ProfileView({
                           setBioDraft(profile.bio);
                           setEditingBio(false);
                         }}
-                        className="px-3.5 py-1.5 text-xs font-medium text-slate-600 border border-[#E2E8F0] rounded-lg hover:bg-slate-50"
+                        className="px-3.5 py-1.5 text-xs font-medium text-[#524B5E] border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
                       >
                         Cancel
                       </button>
@@ -141,14 +141,14 @@ export function ProfileView({
                   </div>
                 ) : (
                   <div className="mt-3 max-w-xl">
-                    <p className="text-sm text-slate-600 leading-relaxed">{profile.bio}</p>
+                    <p className="text-sm text-[#524B5E] leading-relaxed">{profile.bio}</p>
                     <button
                       type="button"
                       onClick={() => {
                         setBioDraft(profile.bio);
                         setEditingBio(true);
                       }}
-                      className="text-xs font-medium text-[#4338CA] hover:text-indigo-800 mt-2"
+                      className="text-xs font-medium text-[#8C1D7D] hover:text-[#7A186D] mt-2 transition-colors"
                     >
                       Edit bio
                     </button>
@@ -157,13 +157,13 @@ export function ProfileView({
               </div>
             </div>
 
-            <div className="lg:w-72 border-t lg:border-t-0 lg:border-l border-slate-100 pt-5 lg:pt-0 lg:pl-6 flex flex-col justify-between gap-4 shrink-0">
+            <div className="lg:w-72 border-t lg:border-t-0 lg:border-l border-[#F1E6F5] pt-5 lg:pt-0 lg:pl-6 flex flex-col justify-between gap-4 shrink-0">
               <div>
-                <p className="text-xs text-slate-500">Current Membership</p>
-                <p className="font-display text-lg font-semibold text-slate-900 mt-0.5">
+                <p className="text-xs text-[#787086]">Current Membership</p>
+                <p className="font-display text-lg font-semibold text-[#1E1B24] mt-0.5">
                   {profile.plan}
                 </p>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                <p className="text-xs text-[#787086] mt-1 leading-relaxed">
                   {profile.plan === 'Superior Pro'
                     ? 'Unlimited Gemini tutoring, extended exam quizzes, and HD group video calls unlocked.'
                     : 'Upgrade for unlimited Gemini study tutoring, extended quiz decks, and 50 GB PDF sharing.'}
@@ -172,7 +172,7 @@ export function ProfileView({
               <button
                 type="button"
                 onClick={onOpenProModal}
-                className="w-full py-2.5 px-4 bg-[#4338CA] hover:bg-indigo-800 text-white text-sm font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                className="w-full py-2.5 px-4 bg-[#8C1D7D] hover:bg-[#7A186D] text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 <CreditCard className="w-4 h-4" />
                 {profile.plan === 'Superior Pro' ? 'Manage Pro Plan' : 'Upgrade to Pro'}
@@ -182,10 +182,10 @@ export function ProfileView({
 
           <section className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-semibold text-slate-900">
+              <h2 className="font-display text-lg font-semibold text-[#1E1B24]">
                 Earned Digital Badges & Milestones
               </h2>
-              <span className="text-xs text-slate-500 tabular-nums">
+              <span className="text-xs text-[#787086] tabular-nums">
                 {earnedCount} of {badges.length} unlocked
               </span>
             </div>
@@ -194,25 +194,27 @@ export function ProfileView({
               {badges.map((badge) => (
                 <div
                   key={badge.id}
-                  className={`bg-white border rounded-xl p-5 flex items-start gap-4 ${
-                    badge.earned ? 'border-[#E2E8F0]' : 'border-slate-200/60 opacity-80'
+                  className={`bg-white border rounded-2xl p-5 flex items-start gap-4 transition-colors ${
+                    badge.earned
+                      ? 'border-[#E9D8EE] hover:border-[#8C1D7D]/40'
+                      : 'border-[#F1E6F5] opacity-80'
                   }`}
                 >
                   <div
                     className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
                       badge.earned
-                        ? 'bg-indigo-50 text-[#4338CA]'
-                        : 'bg-slate-100 text-slate-400'
+                        ? 'bg-[#F4EEF8] text-[#8C1D7D]'
+                        : 'bg-[#FAF7FC] text-[#8E849D] border border-[#F1E6F5]'
                     }`}
                   >
                     {badge.earned ? <Award className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-semibold text-slate-900">{badge.title}</h3>
-                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                    <h3 className="text-sm font-semibold text-[#1E1B24]">{badge.title}</h3>
+                    <p className="text-xs text-[#524B5E] mt-1 leading-relaxed">
                       {badge.description}
                     </p>
-                    <p className="text-xs text-slate-500 mt-2.5 font-mono tabular-nums">
+                    <p className="text-xs text-[#787086] mt-2.5 font-mono tabular-nums">
                       {badge.earned
                         ? `Unlocked ${badge.earnedDate}`
                         : `Progress: ${badge.progress}`}
@@ -225,18 +227,18 @@ export function ProfileView({
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <section className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl p-6">
-            <h2 className="font-display text-lg font-semibold text-slate-900">
+          <section className="lg:col-span-7 bg-white border border-[#E9D8EE] rounded-2xl p-6">
+            <h2 className="font-display text-lg font-semibold text-[#1E1B24]">
               Submit Student Feedback or Feature Idea
             </h2>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-[#787086] mt-1">
               Submissions appear immediately inside the Admin Management Feedback Inbox.
             </p>
 
             {fbSubmittedNotice && (
               <div
                 role="status"
-                className="mt-4 px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 flex items-center gap-2"
+                className="mt-4 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 flex items-center gap-2"
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>Thank you! Your feedback has been logged in the Admin Feedback Inbox.</span>
@@ -246,7 +248,7 @@ export function ProfileView({
             <form onSubmit={handleFeedbackSubmit} className="mt-5 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-[#1E1B24] mb-1.5">
                     Category
                   </label>
                   <select
@@ -254,7 +256,7 @@ export function ProfileView({
                     onChange={(e) =>
                       setFbCategory(e.target.value as FeedbackSubmission['category'])
                     }
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:border-[#4338CA] focus:outline-none"
+                    className="w-full px-3.5 py-2.5 text-sm text-[#1E1B24] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                   >
                     <option value="Feature Request">Feature Request</option>
                     <option value="Academic Content">Academic Content</option>
@@ -264,7 +266,7 @@ export function ProfileView({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-[#1E1B24] mb-1.5">
                     Experience Rating
                   </label>
                   <div className="flex items-center gap-1.5 h-[42px]">
@@ -278,7 +280,7 @@ export function ProfileView({
                       >
                         <Star
                           className={`w-5 h-5 ${
-                            star <= fbRating ? 'fill-amber-400 text-amber-500' : 'text-slate-300'
+                            star <= fbRating ? 'fill-amber-400 text-amber-500' : 'text-[#D4B5DF]'
                           }`}
                         />
                       </button>
@@ -288,59 +290,61 @@ export function ProfileView({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">Subject</label>
+                <label className="block text-xs font-medium text-[#1E1B24] mb-1.5">Subject</label>
                 <input
                   type="text"
                   required
                   value={fbSubject}
                   onChange={(e) => setFbSubject(e.target.value)}
                   placeholder="Brief summary of your suggestion"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[#E2E8F0] rounded-lg focus:border-[#4338CA] focus:outline-none"
+                  className="w-full px-3.5 py-2.5 text-sm text-[#1E1B24] placeholder:text-[#8E849D] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">Message</label>
+                <label className="block text-xs font-medium text-[#1E1B24] mb-1.5">Message</label>
                 <textarea
                   required
                   rows={5}
                   value={fbMessage}
                   onChange={(e) => setFbMessage(e.target.value)}
                   placeholder="Share details so our campus engineering team can review..."
-                  className="w-full px-3.5 py-2.5 text-sm border border-[#E2E8F0] rounded-lg focus:border-[#4338CA] focus:outline-none resize-none"
+                  className="w-full px-3.5 py-2.5 text-sm text-[#1E1B24] placeholder:text-[#8E849D] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none resize-none"
                 />
               </div>
 
               <button
                 type="submit"
-                className="px-5 py-2.5 bg-[#4338CA] hover:bg-indigo-800 text-white text-sm font-medium rounded-lg transition-colors"
+                className="px-5 py-2.5 bg-[#8C1D7D] hover:bg-[#7A186D] text-white text-sm font-medium rounded-xl transition-colors whitespace-nowrap"
               >
                 Submit Feedback
               </button>
             </form>
           </section>
 
-          <aside className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-4">
+          <aside className="lg:col-span-5 bg-white border border-[#E9D8EE] rounded-2xl p-6 space-y-4">
             <div className="flex items-center gap-2.5">
-              <Mail className="w-4 h-4 text-[#4338CA]" />
-              <h3 className="font-display text-base font-semibold text-slate-900">
+              <div className="w-9 h-9 rounded-xl bg-[#F4EEF8] text-[#8C1D7D] flex items-center justify-center shrink-0">
+                <Mail className="w-4 h-4" />
+              </div>
+              <h3 className="font-display text-base font-semibold text-[#1E1B24]">
                 Campus Support Desk
               </h3>
             </div>
-            <p className="text-sm text-slate-600 leading-relaxed">
+            <p className="text-sm text-[#524B5E] leading-relaxed">
               Need assistance verifying your department email, restoring deleted lecture notes, or
               reporting a moderation issue? Our team responds within one business day.
             </p>
-            <div className="pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-600">
+            <div className="pt-3 border-t border-[#F1E6F5] space-y-2 text-xs text-[#524B5E]">
               <p>
-                <strong className="text-slate-900">Email:</strong> support@superiorlearninghub.edu
+                <strong className="text-[#1E1B24]">Email:</strong> support@superiorlearninghub.edu
               </p>
               <p>
-                <strong className="text-slate-900">Hours:</strong> Mon–Fri · 9:00 AM – 6:00 PM
+                <strong className="text-[#1E1B24]">Hours:</strong> Mon–Fri · 9:00 AM – 6:00 PM
               </p>
               <p>
-                <strong className="text-slate-900">Your Handle:</strong>{' '}
-                <span className="font-mono text-[#4338CA]">{profile.username}</span>
+                <strong className="text-[#1E1B24]">Your Handle:</strong>{' '}
+                <span className="font-mono text-[#8C1D7D]">{profile.username}</span>
               </p>
             </div>
           </aside>

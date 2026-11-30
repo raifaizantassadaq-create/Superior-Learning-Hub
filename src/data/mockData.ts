@@ -16,12 +16,18 @@ import type {
   StudyTask,
 } from '../types';
 
+import avatarArjun from '../assets/images/avatar_student_arjun_1795504943131.jpg';
+import avatarClaire from '../assets/images/avatar_student_claire_1795504943667.jpg';
+import avatarMarcus from '../assets/images/avatar_student_marcus_1795504943607.jpg';
+import avatarMaya from '../assets/images/avatar_student_maya_1795504944612.jpg';
+import campusLibraryHero from '../assets/images/campus_library_hero_1795504944910.jpg';
+
 export const ASSETS = {
-  maya: '/src/assets/images/avatar_student_maya_1795504944612.jpg',
-  arjun: '/src/assets/images/avatar_student_arjun_1795504943131.jpg',
-  claire: '/src/assets/images/avatar_student_claire_1795504943667.jpg',
-  marcus: '/src/assets/images/avatar_student_marcus_1795504943607.jpg',
-  campusHero: '/src/assets/images/campus_library_hero_1795504944910.jpg',
+  maya: avatarMaya,
+  arjun: avatarArjun,
+  claire: avatarClaire,
+  marcus: avatarMarcus,
+  campusHero: campusLibraryHero,
 };
 
 export const TAKEN_USERNAMES = [

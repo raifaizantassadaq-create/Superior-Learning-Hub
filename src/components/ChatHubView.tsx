@@ -143,35 +143,35 @@ export function ChatHubView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1E1B24]">
           Student Chat & Calling Hub
         </h1>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="text-sm text-[#787086] mt-1">
           Find peers by their Special Username (@username), share PDF notes or images, and start
           study calls.
         </p>
       </div>
 
-      <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 h-[calc(100vh-225px)] min-h-[540px]">
+      <div className="bg-white border border-[#E9D8EE] rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 h-[calc(100vh-225px)] min-h-[540px]">
         {/* Left Peer Directory & Search */}
-        <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-200/80 flex flex-col">
-          <div className="p-4 border-b border-slate-100">
+        <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#E9D8EE] flex flex-col">
+          <div className="p-4 border-b border-[#F1E6F5]">
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#8E849D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search by @username or name..."
                 aria-label="Search peers by username"
-                className="w-full pl-9 pr-3 py-2 text-sm bg-[#F8F9FC] border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:border-[#4338CA] focus:bg-white focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+          <div className="flex-1 overflow-y-auto divide-y divide-[#F1E6F5]">
             {filteredPeers.length === 0 ? (
-              <div className="p-6 text-center text-sm text-slate-500">
+              <div className="p-6 text-center text-sm text-[#787086]">
                 No peers found matching &ldquo;{searchTerm}&rdquo;.
               </div>
             ) : (
@@ -187,7 +187,7 @@ export function ChatHubView({
                       onMarkRead(peer.id);
                     }}
                     className={`w-full text-left p-4 flex items-start gap-3 transition-colors ${
-                      isSelected ? 'bg-indigo-50/60' : 'hover:bg-slate-50'
+                      isSelected ? 'bg-[#F4EEF8]/80' : 'hover:bg-[#FAF7FC]'
                     }`}
                   >
                     <div className="relative shrink-0">
@@ -205,21 +205,21 @@ export function ChatHubView({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-slate-900 truncate">
+                        <p className="text-sm font-semibold text-[#1E1B24] truncate">
                           {peer.fullName}
                         </p>
-                        <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
+                        <span className="text-[11px] text-[#8E849D] tabular-nums shrink-0">
                           {lastMsg?.timestamp ?? ''}
                         </span>
                       </div>
-                      <p className="text-xs font-mono text-[#4338CA] truncate">{peer.username}</p>
+                      <p className="text-xs font-mono text-[#8C1D7D] truncate">{peer.username}</p>
                       <div className="flex items-center justify-between gap-2 mt-1">
-                        <p className="text-xs text-slate-500 truncate">
+                        <p className="text-xs text-[#787086] truncate">
                           {lastMsg?.text ||
                             (lastMsg?.attachment ? `Shared ${lastMsg.attachment.name}` : peer.major)}
                         </p>
                         {peer.unreadCount > 0 && (
-                          <span className="px-1.5 py-0.5 text-[11px] font-mono font-semibold bg-[#4338CA] text-white rounded-md tabular-nums shrink-0">
+                          <span className="px-1.5 py-0.5 text-[11px] font-mono font-semibold bg-[#8C1D7D] text-white rounded-md tabular-nums shrink-0">
                             {peer.unreadCount}
                           </span>
                         )}
@@ -237,7 +237,7 @@ export function ChatHubView({
           {activePeer ? (
             <>
               {/* Conversation Header */}
-              <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between gap-4">
+              <div className="px-5 py-3.5 border-b border-[#E9D8EE] flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="relative shrink-0">
                     <Avatar src={activePeer.avatar} name={activePeer.fullName} size="md" />
@@ -254,14 +254,14 @@ export function ChatHubView({
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-semibold text-slate-900 truncate">
+                      <h2 className="text-sm font-semibold text-[#1E1B24] truncate">
                         {activePeer.fullName}
                       </h2>
-                      <span className="text-xs font-mono text-[#4338CA] truncate">
+                      <span className="text-xs font-mono text-[#8C1D7D] truncate">
                         {activePeer.username}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 truncate">
+                    <p className="text-xs text-[#787086] truncate">
                       {activePeer.major} · {activePeer.status}
                     </p>
                   </div>
@@ -271,15 +271,15 @@ export function ChatHubView({
                   <button
                     type="button"
                     onClick={() => setCallModal({ type: 'audio', peer: activePeer })}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
                   >
-                    <Phone className="w-3.5 h-3.5 text-[#4338CA]" />
+                    <Phone className="w-3.5 h-3.5 text-[#8C1D7D]" />
                     Voice Call
                   </button>
                   <button
                     type="button"
                     onClick={() => setCallModal({ type: 'video', peer: activePeer })}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#4338CA] hover:bg-indigo-800 rounded-lg transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl transition-colors whitespace-nowrap"
                   >
                     <Video className="w-3.5 h-3.5" />
                     Video Call
@@ -288,7 +288,7 @@ export function ChatHubView({
               </div>
 
               {/* Message List */}
-              <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-[#F8F9FC]/40">
+              <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-[#FAF7FC]/60">
                 {activePeer.messages.map((msg) => {
                   const isMe =
                     msg.senderUsername.toLowerCase() === currentUser.username.toLowerCase() ||
@@ -299,20 +299,20 @@ export function ChatHubView({
                       className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                     >
                       <div
-                        className={`max-w-md rounded-xl px-4 py-3 text-sm space-y-2.5 ${
+                        className={`max-w-md rounded-2xl px-4 py-3 text-sm space-y-2.5 ${
                           isMe
-                            ? 'bg-[#4338CA] text-white'
-                            : 'bg-white border border-slate-200/80 text-slate-800'
+                            ? 'bg-[#8C1D7D] text-white'
+                            : 'bg-white border border-[#E9D8EE] text-[#1E1B24]'
                         }`}
                       >
                         {msg.text && <p className="leading-relaxed">{msg.text}</p>}
 
                         {msg.attachment && (
                           <div
-                            className={`rounded-lg overflow-hidden border ${
+                            className={`rounded-xl overflow-hidden border ${
                               isMe
                                 ? 'border-white/20 bg-white/10'
-                                : 'border-slate-200 bg-[#F8F9FC]'
+                                : 'border-[#E9D8EE] bg-[#FAF7FC]'
                             }`}
                           >
                             {msg.attachment.fileType === 'image' && msg.attachment.previewUrl ? (
@@ -339,7 +339,7 @@ export function ChatHubView({
                           </div>
                         )}
                       </div>
-                      <span className="text-[11px] text-slate-400 mt-1 tabular-nums">
+                      <span className="text-[11px] text-[#8E849D] mt-1 tabular-nums">
                         {msg.timestamp}
                       </span>
                     </div>
@@ -349,17 +349,17 @@ export function ChatHubView({
               </div>
 
               {/* Composer */}
-              <div className="p-4 border-t border-slate-200/80 bg-white space-y-2.5">
+              <div className="p-4 border-t border-[#E9D8EE] bg-white space-y-2.5">
                 {pendingAttachment && (
-                  <div className="px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-between gap-3 text-xs text-indigo-900">
+                  <div className="px-3 py-2 rounded-xl bg-[#F4EEF8] border border-[#E9D8EE] flex items-center justify-between gap-3 text-xs text-[#7A186D]">
                     <div className="flex items-center gap-2 min-w-0">
                       {pendingAttachment.fileType === 'image' ? (
-                        <ImageIcon className="w-4 h-4 shrink-0 text-[#4338CA]" />
+                        <ImageIcon className="w-4 h-4 shrink-0 text-[#8C1D7D]" />
                       ) : (
-                        <FileText className="w-4 h-4 shrink-0 text-[#4338CA]" />
+                        <FileText className="w-4 h-4 shrink-0 text-[#8C1D7D]" />
                       )}
                       <span className="truncate font-medium">{pendingAttachment.name}</span>
-                      <span className="text-indigo-700 tabular-nums shrink-0">
+                      <span className="text-[#8C1D7D] tabular-nums shrink-0">
                         ({pendingAttachment.size})
                       </span>
                     </div>
@@ -367,7 +367,7 @@ export function ChatHubView({
                       type="button"
                       aria-label="Remove attachment"
                       onClick={() => setPendingAttachment(null)}
-                      className="p-1 hover:bg-indigo-100 rounded"
+                      className="p-1 hover:bg-[#E9D8EE] rounded"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -387,16 +387,16 @@ export function ChatHubView({
                     aria-label="Attach PDF or image"
                     title="Attach PDF or image"
                     onClick={() => fileInputRef.current?.click()}
-                    className="p-2.5 text-slate-600 bg-[#F8F9FC] border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors shrink-0"
+                    className="p-2.5 text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl hover:bg-[#F4EEF8] transition-colors shrink-0"
                   >
                     <Paperclip className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
                     onClick={attachSamplePdf}
-                    className="hidden sm:inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-slate-600 bg-[#F8F9FC] border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+                    className="hidden sm:inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl hover:bg-[#F4EEF8] transition-colors whitespace-nowrap shrink-0"
                   >
-                    <FileText className="w-3.5 h-3.5 text-[#4338CA]" />
+                    <FileText className="w-3.5 h-3.5 text-[#8C1D7D]" />
                     Sample PDF
                   </button>
                   <input
@@ -404,12 +404,12 @@ export function ChatHubView({
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     placeholder={`Message ${activePeer.username}...`}
-                    className="flex-1 px-3.5 py-2.5 text-sm bg-[#F8F9FC] border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:border-[#4338CA] focus:bg-white focus:outline-none"
+                    className="flex-1 px-3.5 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={!draft.trim() && !pendingAttachment}
-                    className="px-4 py-2.5 bg-[#4338CA] hover:bg-indigo-800 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="px-4 py-2.5 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <Send className="w-4 h-4" />
                     Send
@@ -427,12 +427,12 @@ export function ChatHubView({
           role="dialog"
           aria-modal="true"
           aria-label={`${callModal.type === 'video' ? 'Video' : 'Audio'} call with ${callModal.peer.fullName}`}
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#1E1B24]/75 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="bg-slate-900 border border-slate-700/80 rounded-2xl max-w-2xl w-full overflow-hidden text-white shadow-2xl">
-            <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-4">
+          <div className="bg-[#1E1B24] border border-[#3A2F47] rounded-2xl max-w-2xl w-full overflow-hidden text-white shadow-2xl">
+            <div className="px-6 py-4 border-b border-[#32273D] flex items-center justify-between gap-4">
               <div>
-                <p className="text-xs font-mono text-indigo-300">
+                <p className="text-xs font-mono text-[#E0A8D9]">
                   {callModal.type === 'video' ? 'Video Study Session' : 'Audio Study Call'}
                 </p>
                 <h3 className="font-display text-base font-semibold mt-0.5">
@@ -448,18 +448,18 @@ export function ChatHubView({
             </div>
 
             {/* Call Stage */}
-            <div className="p-8 min-h-[300px] flex flex-col items-center justify-center relative bg-gradient-to-b from-slate-900 to-slate-950">
+            <div className="p-8 min-h-[300px] flex flex-col items-center justify-center relative bg-gradient-to-b from-[#241D2C] to-[#17131D]">
               {callModal.type === 'video' && !cameraOff ? (
                 <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="rounded-xl bg-slate-800/80 border border-slate-700 p-6 flex flex-col items-center justify-center min-h-[210px]">
+                  <div className="rounded-xl bg-[#2D2437] border border-[#3E314C] p-6 flex flex-col items-center justify-center min-h-[210px]">
                     <Avatar src={callModal.peer.avatar} name={callModal.peer.fullName} size="xl" />
                     <p className="text-sm font-medium mt-3">{callModal.peer.fullName}</p>
-                    <p className="text-xs text-slate-400 mt-0.5">Connected · HD Video</p>
+                    <p className="text-xs text-slate-300 mt-0.5">Connected · HD Video</p>
                   </div>
-                  <div className="rounded-xl bg-slate-800/60 border border-slate-700 p-6 flex flex-col items-center justify-center min-h-[210px]">
+                  <div className="rounded-xl bg-[#282032] border border-[#3E314C] p-6 flex flex-col items-center justify-center min-h-[210px]">
                     <Avatar src={currentUser.avatar} name={currentUser.fullName} size="xl" />
                     <p className="text-sm font-medium mt-3">You ({currentUser.username})</p>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-slate-300 mt-0.5">
                       {screenSharing ? 'Sharing Study Screen' : 'Camera Active'}
                     </p>
                   </div>
@@ -470,7 +470,7 @@ export function ChatHubView({
                   <p className="font-display text-xl font-semibold mt-4">
                     {callModal.peer.fullName}
                   </p>
-                  <p className="text-sm text-slate-400 mt-1">
+                  <p className="text-sm text-slate-300 mt-1">
                     {callModal.type === 'video' && cameraOff
                       ? 'Camera paused · Audio connected'
                       : 'Audio study call connected'}
@@ -480,14 +480,14 @@ export function ChatHubView({
             </div>
 
             {/* Call Controls */}
-            <div className="px-6 py-5 bg-slate-950 border-t border-slate-800 flex items-center justify-center gap-3">
+            <div className="px-6 py-5 bg-[#17131D] border-t border-[#32273D] flex items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => setMuted((prev) => !prev)}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   muted
                     ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
-                    : 'bg-slate-800 hover:bg-slate-700 text-white'
+                    : 'bg-[#2D2437] hover:bg-[#3A2F47] text-white'
                 }`}
               >
                 {muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -499,10 +499,10 @@ export function ChatHubView({
                   <button
                     type="button"
                     onClick={() => setCameraOff((prev) => !prev)}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                       cameraOff
                         ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
-                        : 'bg-slate-800 hover:bg-slate-700 text-white'
+                        : 'bg-[#2D2437] hover:bg-[#3A2F47] text-white'
                     }`}
                   >
                     {cameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
@@ -511,10 +511,10 @@ export function ChatHubView({
                   <button
                     type="button"
                     onClick={() => setScreenSharing((prev) => !prev)}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                       screenSharing
-                        ? 'bg-[#4338CA] text-white'
-                        : 'bg-slate-800 hover:bg-slate-700 text-white'
+                        ? 'bg-[#8C1D7D] text-white'
+                        : 'bg-[#2D2437] hover:bg-[#3A2F47] text-white'
                     }`}
                   >
                     <MonitorUp className="w-4 h-4" />
@@ -526,7 +526,7 @@ export function ChatHubView({
               <button
                 type="button"
                 onClick={() => setCallModal(null)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors"
               >
                 <PhoneOff className="w-4 h-4" />
                 End Call

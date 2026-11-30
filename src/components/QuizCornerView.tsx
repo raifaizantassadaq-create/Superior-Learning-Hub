@@ -10,6 +10,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { SAMPLE_QUIZZES } from '../data/mockData';
+import {
+  generatePracticeQuiz,
+  MAX_QUIZ_QUESTIONS,
+  MIN_QUIZ_QUESTIONS,
+  type QuizGenerationProgress,
+} from '../services/geminiService';
 import type { QuizDeck } from '../types';
 
 interface QuizCornerViewProps {
@@ -24,13 +30,17 @@ const QUICK_TOPICS = [
   'Organic Chemistry Mechanisms',
 ];
 
+const QUICK_COUNTS = [5, 15, 30, 50, 100] as const;
+
 export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
   const [topic, setTopic] = useState('');
   const [difficulty, setDifficulty] = useState<'Beginner' | 'Intermediate' | 'Advanced'>(
     'Intermediate'
   );
-  const [questionCount, setQuestionCount] = useState(5);
+  const [questionCountInput, setQuestionCountInput] = useState('10');
+  const [countError, setCountError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [progress, setProgress] = useState<QuizGenerationProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [activeDeck, setActiveDeck] = useState<QuizDeck | null>(null);
@@ -46,33 +56,97 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
     setError(null);
   };
 
+  const handleCountChange = (value: string) => {
+    setQuestionCountInput(value);
+    if (!value.trim()) {
+      setCountError(null);
+      return;
+    }
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < MIN_QUIZ_QUESTIONS || parsed > MAX_QUIZ_QUESTIONS) {
+      setCountError(
+        `Enter a whole number between ${MIN_QUIZ_QUESTIONS} and ${MAX_QUIZ_QUESTIONS}.`
+      );
+    } else {
+      setCountError(null);
+    }
+  };
+
+  const handleCountBlur = () => {
+    const trimmed = questionCountInput.trim();
+    if (!trimmed) {
+      setQuestionCountInput('10');
+      setCountError(null);
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (Number.isFinite(parsed)) {
+      const clamped = Math.min(
+        MAX_QUIZ_QUESTIONS,
+        Math.max(MIN_QUIZ_QUESTIONS, Math.round(parsed))
+      );
+      if (clamped !== parsed) {
+        setQuestionCountInput(String(clamped));
+        setCountError(null);
+      }
+    }
+  };
+
   const handleGenerate = async (e: FormEvent) => {
     e.preventDefault();
     const cleanTopic = topic.trim();
     if (!cleanTopic || generating) return;
 
+    const trimmedCount = questionCountInput.trim();
+    let resolvedCount = 10;
+
+    if (trimmedCount === '') {
+      resolvedCount = 10;
+      setQuestionCountInput('10');
+      setCountError(null);
+    } else {
+      const parsed = Number(trimmedCount);
+      if (
+        !Number.isFinite(parsed) ||
+        !Number.isInteger(parsed) ||
+        parsed < MIN_QUIZ_QUESTIONS ||
+        parsed > MAX_QUIZ_QUESTIONS
+      ) {
+        setCountError(
+          `Please enter a whole number between ${MIN_QUIZ_QUESTIONS} and ${MAX_QUIZ_QUESTIONS} questions.`
+        );
+        return;
+      }
+      resolvedCount = parsed;
+      setCountError(null);
+    }
+
     setGenerating(true);
     setError(null);
+    const totalBatches = resolvedCount <= 25 ? 1 : Math.ceil(resolvedCount / 20);
+    setProgress({
+      completed: 0,
+      total: resolvedCount,
+      batchStart: 1,
+      batchEnd: Math.min(resolvedCount <= 25 ? resolvedCount : 20, resolvedCount),
+      batchIndex: 1,
+      totalBatches,
+      activeBatches: Math.min(3, totalBatches),
+    });
 
     try {
-      const res = await fetch('/api/ai/quiz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: cleanTopic,
-          difficulty,
-          count: questionCount,
-        }),
+      const generatedDeck = await generatePracticeQuiz({
+        topic: cleanTopic,
+        difficulty,
+        questionCount: resolvedCount,
+        onProgress: (nextProgress) => setProgress(nextProgress),
       });
-      const data = (await res.json()) as QuizDeck & { error?: string };
-      if (!res.ok || !Array.isArray(data.questions) || data.questions.length === 0) {
-        throw new Error(data.error || 'Unable to generate quiz questions.');
-      }
-      startDeck(data);
+      startDeck(generatedDeck);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Quiz generation failed.');
     } finally {
       setGenerating(false);
+      setProgress(null);
     }
   };
 
@@ -104,17 +178,17 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
 
       return (
         <div className="space-y-6 max-w-4xl">
-          <div className="bg-white border border-slate-200/80 rounded-xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+          <div className="bg-white border border-[#E9D8EE] rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div>
-              <p className="text-xs font-mono text-slate-500">
+              <p className="text-xs font-mono text-[#787086]">
                 {activeDeck.topic} · {activeDeck.difficulty}
               </p>
-              <h1 className="font-display text-2xl font-semibold text-slate-900 mt-1">
+              <h1 className="font-display text-2xl font-bold text-[#1E1B24] mt-1">
                 {activeDeck.title}
               </h1>
-              <p className="text-sm text-slate-600 mt-2">
+              <p className="text-sm text-[#524B5E] mt-2">
                 You answered{' '}
-                <strong className="text-slate-900 tabular-nums">
+                <strong className="text-[#1E1B24] tabular-nums">
                   {correctCount} of {total}
                 </strong>{' '}
                 questions correctly. Review each explanation below.
@@ -123,12 +197,12 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
 
             <div className="flex items-center gap-5 shrink-0">
               <div className="text-right">
-                <p className="text-xs text-slate-500">Final Score</p>
-                <p className="font-display text-4xl font-bold text-[#4338CA] tabular-nums">
+                <p className="text-xs text-[#787086]">Final Score</p>
+                <p className="font-display text-4xl font-bold text-[#8C1D7D] tabular-nums">
                   {scorePct}%
                 </p>
               </div>
-              <div className="w-12 h-12 rounded-xl bg-indigo-50 text-[#4338CA] flex items-center justify-center">
+              <div className="w-12 h-12 rounded-xl bg-[#F4EEF8] text-[#8C1D7D] flex items-center justify-center">
                 <Trophy className="w-6 h-6" />
               </div>
             </div>
@@ -138,7 +212,7 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
             <button
               type="button"
               onClick={() => startDeck(activeDeck)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC]"
             >
               <RotateCcw className="w-4 h-4" />
               Retake Quiz
@@ -146,20 +220,20 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
             <button
               type="button"
               onClick={() => setActiveDeck(null)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#4338CA] hover:bg-indigo-800 rounded-lg"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl"
             >
               Generate Another Quiz
             </button>
           </div>
 
-          <div className="bg-white border border-slate-200/80 rounded-xl divide-y divide-slate-200/80">
+          <div className="bg-white border border-[#E9D8EE] rounded-2xl divide-y divide-[#F1E6F5]">
             {activeDeck.questions.map((q, idx) => {
               const userPick = answers[q.id];
               const isCorrect = userPick === q.correctIndex;
               return (
                 <div key={q.id} className="p-5 sm:p-6 space-y-3">
                   <div className="flex items-start justify-between gap-4">
-                    <h3 className="text-sm font-semibold text-slate-900 leading-snug">
+                    <h3 className="text-sm font-semibold text-[#1E1B24] leading-snug">
                       {idx + 1}. {q.question}
                     </h3>
                     {isCorrect ? (
@@ -182,12 +256,12 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
                       return (
                         <div
                           key={optIdx}
-                          className={`px-3.5 py-2.5 rounded-lg border ${
+                          className={`px-3.5 py-2.5 rounded-xl border ${
                             isRightOption
                               ? 'bg-emerald-50 border-emerald-200 text-emerald-900 font-medium'
                               : isUserWrong
                                 ? 'bg-red-50 border-red-200 text-red-800'
-                                : 'bg-[#F8F9FC] border-slate-200/80 text-slate-600'
+                                : 'bg-[#FAF7FC] border-[#E9D8EE] text-[#524B5E]'
                           }`}
                         >
                           <span className="font-mono mr-2">
@@ -199,8 +273,8 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
                     })}
                   </div>
 
-                  <p className="text-xs text-slate-600 leading-relaxed pt-1">
-                    <strong className="text-slate-800">Explanation:</strong> {q.explanation}
+                  <p className="text-xs text-[#524B5E] leading-relaxed pt-1">
+                    <strong className="text-[#1E1B24]">Explanation:</strong> {q.explanation}
                   </p>
                 </div>
               );
@@ -216,41 +290,62 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
       <div className="space-y-6 max-w-3xl">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-mono text-slate-500">
+            <p className="text-xs font-mono text-[#787086]">
               {activeDeck.topic} · {activeDeck.difficulty}
             </p>
-            <h1 className="font-display text-2xl font-semibold text-slate-900 mt-0.5">
+            <h1 className="font-display text-2xl font-bold text-[#1E1B24] mt-0.5">
               {activeDeck.title}
             </h1>
           </div>
           <button
             type="button"
             onClick={() => setActiveDeck(null)}
-            className="px-3.5 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0"
+            className="px-3.5 py-2 text-xs font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] whitespace-nowrap shrink-0"
           >
             Exit Quiz
           </button>
         </div>
 
         {/* Question Progress Bar */}
-        <div className="bg-white border border-slate-200/80 rounded-xl p-6 space-y-6">
-          <div className="flex items-center justify-between gap-4 text-xs text-slate-500 tabular-nums">
+        <div className="bg-white border border-[#E9D8EE] rounded-2xl p-6 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-[#787086] tabular-nums">
             <span>
-              Question <strong className="text-slate-900">{currentIdx + 1}</strong> of {total}
+              Question <strong className="text-[#1E1B24]">{currentIdx + 1}</strong> of {total}
             </span>
-            <span>
-              {answeredCount} of {total} answered
-            </span>
+            <div className="flex items-center gap-3">
+              {total > 15 && (
+                <label className="inline-flex items-center gap-1.5 text-xs text-[#787086]">
+                  <span>Jump to</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={total}
+                    value={currentIdx + 1}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      if (Number.isInteger(next) && next >= 1 && next <= total) {
+                        setCurrentIdx(next - 1);
+                      }
+                    }}
+                    aria-label="Jump to question number"
+                    className="w-16 px-2 py-1 text-xs font-mono tabular-nums bg-[#FAF7FC] border border-[#E9D8EE] rounded-lg text-[#1E1B24] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
+                  />
+                </label>
+              )}
+              <span>
+                {answeredCount} of {total} answered
+              </span>
+            </div>
           </div>
 
-          <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+          <div className="w-full h-1.5 bg-[#F4EEF8] rounded-full overflow-hidden">
             <div
-              className="h-full bg-[#4338CA] transition-all duration-200"
+              className="h-full bg-[#8C1D7D] transition-all duration-200"
               style={{ width: `${((currentIdx + 1) / total) * 100}%` }}
             />
           </div>
 
-          <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 leading-snug">
+          <h2 className="font-display text-lg sm:text-xl font-semibold text-[#1E1B24] leading-snug">
             {currentQ.question}
           </h2>
 
@@ -264,15 +359,15 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
                   onClick={() => handleSelectOption(currentQ.id, idx)}
                   className={`w-full text-left px-4 py-3.5 rounded-xl border text-sm transition-colors flex items-start gap-3 ${
                     isSelected
-                      ? 'bg-indigo-50/70 border-[#4338CA] text-slate-900 font-medium'
-                      : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700'
+                      ? 'bg-[#F4EEF8] border-[#8C1D7D] text-[#1E1B24] font-medium'
+                      : 'bg-white border-[#E9D8EE] hover:border-[#8C1D7D]/45 hover:bg-[#FAF7FC] text-[#524B5E]'
                   }`}
                 >
                   <span
                     className={`w-6 h-6 rounded-md font-mono text-xs flex items-center justify-center shrink-0 mt-0.5 ${
                       isSelected
-                        ? 'bg-[#4338CA] text-white'
-                        : 'bg-slate-100 text-slate-600'
+                        ? 'bg-[#8C1D7D] text-white'
+                        : 'bg-[#F4EEF8] text-[#524B5E]'
                     }`}
                   >
                     {String.fromCharCode(65 + idx)}
@@ -283,12 +378,12 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
             })}
           </div>
 
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+          <div className="pt-4 border-t border-[#F1E6F5] flex items-center justify-between gap-3">
             <button
               type="button"
               disabled={currentIdx === 0}
               onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40"
+              className="px-4 py-2 text-sm font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] disabled:opacity-40"
             >
               Previous
             </button>
@@ -297,7 +392,7 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
               <button
                 type="button"
                 onClick={() => setCurrentIdx((i) => Math.min(total - 1, i + 1))}
-                className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-medium text-white bg-[#4338CA] hover:bg-indigo-800 rounded-lg"
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl"
               >
                 Next Question
                 <ArrowRight className="w-4 h-4" />
@@ -307,7 +402,7 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
                 type="button"
                 disabled={answeredCount < total}
                 onClick={handleFinishQuiz}
-                className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-medium text-white bg-[#4338CA] hover:bg-indigo-800 disabled:opacity-50 rounded-lg"
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 rounded-xl"
               >
                 Submit & Score Quiz
               </button>
@@ -321,27 +416,27 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1E1B24]">
           Practice Quiz Corner
         </h1>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="text-sm text-[#787086] mt-1">
           Generate custom multiple-choice practice exams on any university topic with instant grading.
         </p>
       </div>
 
       {/* AI Quiz Generator Card */}
-      <section className="bg-white border border-slate-200/80 rounded-xl p-6">
-        <h2 className="font-display text-lg font-semibold text-slate-900">
+      <section className="bg-white border border-[#E9D8EE] rounded-2xl p-6">
+        <h2 className="font-display text-lg font-semibold text-[#1E1B24]">
           Generate AI Practice Quiz
         </h2>
-        <p className="text-xs text-slate-500 mt-1">
+        <p className="text-xs text-[#787086] mt-1">
           Enter any course topic or exam unit to build a fresh Gemini-generated multiple-choice test.
         </p>
 
         {error && (
           <div
             role="alert"
-            className="mt-4 px-4 py-3 rounded-lg border border-red-200 bg-red-50 text-sm text-red-700 flex items-center gap-2.5"
+            className="mt-4 px-4 py-3 rounded-xl border border-red-200 bg-red-50 text-sm text-red-700 flex items-center gap-2.5"
           >
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
@@ -350,7 +445,7 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
 
         <form onSubmit={handleGenerate} className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-5">
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">
+            <label className="block text-xs font-medium text-[#524B5E] mb-1.5">
               Study Topic or Course Unit
             </label>
             <input
@@ -359,22 +454,22 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
               placeholder="e.g., Operating Systems Deadlocks & Semaphores"
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:border-[#4338CA] focus:outline-none"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
             />
           </div>
 
           <div className="lg:col-span-3">
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">Difficulty</label>
-            <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg">
+            <label className="block text-xs font-medium text-[#524B5E] mb-1.5">Difficulty</label>
+            <div className="grid grid-cols-3 gap-1 p-1 bg-[#F4EEF8] rounded-xl">
               {(['Beginner', 'Intermediate', 'Advanced'] as const).map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
                   onClick={() => setDifficulty(lvl)}
-                  className={`py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  className={`py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
                     difficulty === lvl
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-[#8C1D7D] shadow-xs'
+                      : 'text-[#524B5E] hover:text-[#1E1B24]'
                   }`}
                 >
                   {lvl.slice(0, 3) === 'Int' ? 'Mid' : lvl.slice(0, 3) === 'Adv' ? 'Adv' : 'Intro'}
@@ -384,23 +479,39 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
           </div>
 
           <div className="lg:col-span-2">
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">Questions</label>
-            <select
-              value={questionCount}
-              onChange={(e) => setQuestionCount(Number(e.target.value))}
-              className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-white border border-slate-200 rounded-lg focus:border-[#4338CA] focus:outline-none"
+            <label
+              htmlFor="quiz-question-count"
+              className="flex items-center justify-between text-xs font-medium text-[#524B5E] mb-1.5"
             >
-              <option value={3}>3 questions</option>
-              <option value={5}>5 questions</option>
-              <option value={8}>8 questions</option>
-            </select>
+              <span>Questions</span>
+              <span className="text-[11px] font-normal text-[#8E849D] tabular-nums">1–300</span>
+            </label>
+            <input
+              id="quiz-question-count"
+              type="number"
+              inputMode="numeric"
+              min={MIN_QUIZ_QUESTIONS}
+              max={MAX_QUIZ_QUESTIONS}
+              step={1}
+              value={questionCountInput}
+              onChange={(e) => handleCountChange(e.target.value)}
+              onBlur={handleCountBlur}
+              disabled={generating}
+              placeholder="10"
+              aria-invalid={Boolean(countError)}
+              className={`w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#FAF7FC] border rounded-xl text-[#1E1B24] focus:bg-white focus:outline-none ${
+                countError
+                  ? 'border-red-400 focus:border-red-500'
+                  : 'border-[#E9D8EE] focus:border-[#8C1D7D]'
+              }`}
+            />
           </div>
 
           <div className="lg:col-span-2 flex items-end">
             <button
               type="submit"
-              disabled={generating || !topic.trim()}
-              className="w-full h-[42px] px-4 bg-[#4338CA] hover:bg-indigo-800 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+              disabled={generating || !topic.trim() || Boolean(countError)}
+              className="w-full h-[42px] px-4 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
               {generating ? (
                 <>
@@ -417,14 +528,86 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
           </div>
         </form>
 
-        <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-500">Suggested topics:</span>
+        {countError && (
+          <p role="alert" className="mt-2.5 text-xs text-red-600 flex items-center gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{countError}</span>
+          </p>
+        )}
+
+        {/* Quick-Fill Question Count Presets */}
+        <div className="mt-3.5 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-[#787086]">Quick count:</span>
+          {QUICK_COUNTS.map((preset) => {
+            const isSelected = Number(questionCountInput) === preset;
+            return (
+              <button
+                key={preset}
+                type="button"
+                disabled={generating}
+                onClick={() => {
+                  setQuestionCountInput(String(preset));
+                  setCountError(null);
+                }}
+                className={`px-2.5 py-1 text-xs font-mono tabular-nums rounded-lg border transition-colors ${
+                  isSelected
+                    ? 'bg-[#F4EEF8] border-[#8C1D7D] text-[#8C1D7D] font-semibold'
+                    : 'bg-[#FAF7FC] border-[#E9D8EE] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D]'
+                }`}
+              >
+                {preset}
+              </button>
+            );
+          })}
+          <span className="text-[11px] text-[#8E849D]">
+            or type any exact count up to {MAX_QUIZ_QUESTIONS}
+          </span>
+        </div>
+
+        {/* Live Batched Generation Progress */}
+        {generating && progress && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-4 p-4 rounded-xl bg-[#FAF7FC] border border-[#E9D8EE] space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="inline-flex items-center gap-2 font-medium text-[#1E1B24]">
+                <Loader2 className="w-4 h-4 animate-spin text-[#8C1D7D] shrink-0" />
+                <span>
+                  {progress.totalBatches > 1
+                    ? `Generating questions ${progress.batchStart}–${progress.batchEnd} of ${progress.total}...`
+                    : `Generating ${progress.total} practice ${progress.total === 1 ? 'question' : 'questions'} with Gemini...`}
+                </span>
+              </div>
+              <span className="font-mono tabular-nums text-[#787086]">
+                {progress.totalBatches > 1
+                  ? `${progress.completed}/${progress.total} ready · ${progress.totalBatches} parallel batches`
+                  : `${progress.total} MCQs`}
+              </span>
+            </div>
+            <div className="w-full h-1.5 bg-[#ECE0F4] rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#8C1D7D] transition-all duration-300"
+                style={{
+                  width: `${Math.max(
+                    8,
+                    Math.min(100, Math.round((progress.completed / progress.total) * 100))
+                  )}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="mt-4 pt-4 border-t border-[#F1E6F5] flex flex-wrap items-center gap-2">
+          <span className="text-xs text-[#787086]">Suggested topics:</span>
           {QUICK_TOPICS.map((item) => (
             <button
               key={item}
               type="button"
               onClick={() => setTopic(item)}
-              className="px-2.5 py-1 text-xs text-slate-600 bg-[#F8F9FC] border border-slate-200 rounded-md hover:border-indigo-300 hover:text-[#4338CA] transition-colors"
+              className="px-2.5 py-1 text-xs text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] rounded-lg hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] transition-colors"
             >
               {item}
             </button>
@@ -435,26 +618,26 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
       {/* Instant Practice Decks */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-lg font-semibold text-slate-900">
+          <h2 className="font-display text-lg font-semibold text-[#1E1B24]">
             Ready-to-Take Practice Decks
           </h2>
-          <span className="text-xs text-slate-500">Instant start · No wait</span>
+          <span className="text-xs text-[#787086]">Instant start · No wait</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {SAMPLE_QUIZZES.map((deck) => (
             <div
               key={deck.id}
-              className="bg-white border border-slate-200/80 rounded-xl p-5 flex flex-col justify-between gap-5"
+              className="bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/40 rounded-2xl p-6 flex flex-col justify-between gap-5 transition-colors"
             >
               <div>
-                <p className="text-xs text-slate-500 tabular-nums">
+                <p className="text-xs text-[#787086] tabular-nums">
                   {deck.topic} · {deck.difficulty} · {deck.questions.length} questions
                 </p>
-                <h3 className="font-display text-base font-semibold text-slate-900 mt-1.5">
+                <h3 className="font-display text-base font-semibold text-[#1E1B24] mt-1.5">
                   {deck.title}
                 </h3>
-                <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                <p className="text-xs text-[#524B5E] mt-1.5 leading-relaxed">
                   Covers exam-style conceptual problems with instant scoring and detailed answer
                   explanations.
                 </p>
@@ -463,7 +646,7 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
                 <button
                   type="button"
                   onClick={() => startDeck(deck)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-[#4338CA] bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-[#8C1D7D] bg-[#F4EEF8] hover:bg-[#ECE0F4] rounded-xl transition-colors whitespace-nowrap"
                 >
                   Start Practice Quiz
                   <ArrowRight className="w-3.5 h-3.5" />
