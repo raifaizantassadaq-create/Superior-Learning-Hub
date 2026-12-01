@@ -578,17 +578,6 @@ function extractGeminiRestText(payload: any): string {
     .join('');
 }
 
-function isDirectThinkingConfigRejection(err: GeminiRequestError): boolean {
-  const lower = `${err.message} ${err.rawError ?? ''}`.toLowerCase();
-  return (
-    err.status === 400 &&
-    (lower.includes('thinking') ||
-      lower.includes('thinkingbudget') ||
-      lower.includes('thinking_budget') ||
-      lower.includes('thinkingconfig'))
-  );
-}
-
 async function askStudyAssistantDirectRest(
   model: string,
   apiKey: string,
@@ -599,42 +588,28 @@ async function askStudyAssistantDirectRest(
   const payload = buildDirectChatRestPayload(messages, studyContext);
   const url = `${GEMINI_REST_BASE}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
 
-  const doFetch = (includeThinking: boolean) =>
-    fetchWithTimeout(
-      url,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          ...payload,
-          ...(includeThinking
-            ? {
-                generationConfig: {
-                  thinkingConfig: { thinkingBudget: 0 },
-                },
-              }
-            : {}),
-        }),
+  const response = await fetchWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
       },
-      REQUEST_TIMEOUT_MS,
-      options.signal
-    );
-
-  let response = await doFetch(true);
+      body: JSON.stringify({
+        ...payload,
+        generationConfig: {
+          temperature: 0.7,
+          maxOutputTokens: 4096,
+        },
+      }),
+    },
+    REQUEST_TIMEOUT_MS,
+    options.signal
+  );
 
   if (!response.ok) {
-    const firstErr = await parseErrorResponse(response, 'Gemini API request failed.');
-    if (isDirectThinkingConfigRejection(firstErr)) {
-      response = await doFetch(false);
-      if (!response.ok) {
-        throw await parseErrorResponse(response, 'Gemini API request failed.');
-      }
-    } else {
-      throw firstErr;
-    }
+    throw await parseErrorResponse(response, 'Gemini API request failed.');
   }
 
   if (!response.body) {
@@ -723,66 +698,35 @@ async function generateQuizBatchDirectRest(
   const prompt = `Generate ${params.batchCount} unique, concise ${params.difficulty}-level MCQs on "${params.topic}".${batchFocusHint} Keep stems brief (1 sentence), provide 4 concise options, set correctAnswer to the exact right option string, correctIndex (0-3), and give a crisp 1-sentence explanation (<=20 words).${avoidClause}`;
 
   const url = `${GEMINI_REST_BASE}/models/${encodeURIComponent(model)}:generateContent`;
-  const doFetch = (includeThinking: boolean) =>
-    fetchWithTimeout(
-      url,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          systemInstruction: {
-            parts: [
-              {
-                text: 'You are a university professor creating concise, accurate multiple-choice exams. Return strict compact JSON matching the schema.',
-              },
-            ],
-          },
-          generationConfig: {
-            responseMimeType: 'application/json',
-            ...(includeThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-            responseSchema: {
-              type: 'OBJECT',
-              properties: {
-                title: { type: 'STRING' },
-                questions: {
-                  type: 'ARRAY',
-                  items: {
-                    type: 'OBJECT',
-                    properties: {
-                      question: { type: 'STRING' },
-                      options: { type: 'ARRAY', items: { type: 'STRING' } },
-                      correctAnswer: { type: 'STRING' },
-                      correctIndex: { type: 'INTEGER' },
-                      explanation: { type: 'STRING' },
-                    },
-                    required: ['question', 'options', 'correctAnswer', 'correctIndex', 'explanation'],
-                  },
-                },
-              },
-              required: ['title', 'questions'],
-            },
-          },
-        }),
+  const response = await fetchWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
       },
-      REQUEST_TIMEOUT_MS
-    );
-
-  let response = await doFetch(true);
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        systemInstruction: {
+          parts: [
+            {
+              text: 'You are a university professor creating concise, accurate multiple-choice exams. Return ONLY valid compact JSON with this exact shape: {"title":"string","questions":[{"question":"string","options":["opt1","opt2","opt3","opt4"],"correctAnswer":"exact matching option string","correctIndex":0,"explanation":"string"}]}.',
+            },
+          ],
+        },
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: 8192,
+          responseMimeType: 'application/json',
+        },
+      }),
+    },
+    REQUEST_TIMEOUT_MS
+  );
 
   if (!response.ok) {
-    const firstErr = await parseErrorResponse(response, 'Gemini quiz API request failed.');
-    if (isDirectThinkingConfigRejection(firstErr)) {
-      response = await doFetch(false);
-      if (!response.ok) {
-        throw await parseErrorResponse(response, 'Gemini quiz API request failed.');
-      }
-    } else {
-      throw firstErr;
-    }
+    throw await parseErrorResponse(response, 'Gemini quiz API request failed.');
   }
 
   const rawPayload = await response.json();

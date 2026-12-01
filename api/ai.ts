@@ -179,17 +179,6 @@ async function parseGoogleErrorResponse(res: Response): Promise<UpstreamErrorDet
   };
 }
 
-function isThinkingConfigRejection(err: UpstreamErrorDetails): boolean {
-  const lower = `${err.message} ${err.rawError}`.toLowerCase();
-  return (
-    err.status === 400 &&
-    (lower.includes('thinking') ||
-      lower.includes('thinkingbudget') ||
-      lower.includes('thinking_budget') ||
-      lower.includes('thinkingconfig'))
-  );
-}
-
 function buildChatRequestPayload(body: {
   messages?: ChatTurnInput[];
   mode?: 'ask' | 'summarize' | 'explain' | 'exam-prep';
@@ -398,53 +387,32 @@ async function handleChatStream(req: any, res: any, apiKey: string) {
   }
 
   const selectedModel = resolveModel(body.model);
-  const buildBody = (includeThinking: boolean) => ({
+  const requestBody = {
     contents: payload.trimmedMessages,
     systemInstruction: {
       parts: [{ text: payload.systemInstruction }],
     },
-    ...(includeThinking
-      ? {
-          generationConfig: {
-            thinkingConfig: { thinkingBudget: 0 },
-          },
-        }
-      : {}),
-  });
+    generationConfig: {
+      temperature: 0.7,
+      maxOutputTokens: 4096,
+    },
+  };
 
-  let upstreamRes = await callGeminiRest(
+  const upstreamRes = await callGeminiRest(
     selectedModel,
     'streamGenerateContent',
     apiKey,
-    buildBody(true)
+    requestBody
   );
 
   if (!upstreamRes.ok) {
-    const firstErr = await parseGoogleErrorResponse(upstreamRes);
-    if (isThinkingConfigRejection(firstErr)) {
-      upstreamRes = await callGeminiRest(
-        selectedModel,
-        'streamGenerateContent',
-        apiKey,
-        buildBody(false)
-      );
-      if (!upstreamRes.ok) {
-        const retryErr = await parseGoogleErrorResponse(upstreamRes);
-        return res.status(retryErr.status).json({
-          error: retryErr.message,
-          rawError: retryErr.rawError,
-          code: retryErr.code,
-          retryable: retryErr.retryable,
-        });
-      }
-    } else {
-      return res.status(firstErr.status).json({
-        error: firstErr.message,
-        rawError: firstErr.rawError,
-        code: firstErr.code,
-        retryable: firstErr.retryable,
-      });
-    }
+    const err = await parseGoogleErrorResponse(upstreamRes);
+    return res.status(err.status).json({
+      error: err.message,
+      rawError: err.rawError,
+      code: err.code,
+      retryable: err.retryable,
+    });
   }
 
   if (!upstreamRes.body) {
@@ -556,53 +524,32 @@ async function handleChat(req: any, res: any, apiKey: string) {
   }
 
   const selectedModel = resolveModel(body.model);
-  const buildBody = (includeThinking: boolean) => ({
+  const requestBody = {
     contents: payload.trimmedMessages,
     systemInstruction: {
       parts: [{ text: payload.systemInstruction }],
     },
-    ...(includeThinking
-      ? {
-          generationConfig: {
-            thinkingConfig: { thinkingBudget: 0 },
-          },
-        }
-      : {}),
-  });
+    generationConfig: {
+      temperature: 0.7,
+      maxOutputTokens: 4096,
+    },
+  };
 
-  let upstreamRes = await callGeminiRest(
+  const upstreamRes = await callGeminiRest(
     selectedModel,
     'generateContent',
     apiKey,
-    buildBody(true)
+    requestBody
   );
 
   if (!upstreamRes.ok) {
-    const firstErr = await parseGoogleErrorResponse(upstreamRes);
-    if (isThinkingConfigRejection(firstErr)) {
-      upstreamRes = await callGeminiRest(
-        selectedModel,
-        'generateContent',
-        apiKey,
-        buildBody(false)
-      );
-      if (!upstreamRes.ok) {
-        const retryErr = await parseGoogleErrorResponse(upstreamRes);
-        return res.status(retryErr.status).json({
-          error: retryErr.message,
-          rawError: retryErr.rawError,
-          code: retryErr.code,
-          retryable: retryErr.retryable,
-        });
-      }
-    } else {
-      return res.status(firstErr.status).json({
-        error: firstErr.message,
-        rawError: firstErr.rawError,
-        code: firstErr.code,
-        retryable: firstErr.retryable,
-      });
-    }
+    const err = await parseGoogleErrorResponse(upstreamRes);
+    return res.status(err.status).json({
+      error: err.message,
+      rawError: err.rawError,
+      code: err.code,
+      retryable: err.retryable,
+    });
   }
 
   const data = await upstreamRes.json();
@@ -680,83 +627,37 @@ async function handleQuiz(req: any, res: any, apiKey: string) {
 
   const quizPrompt = `Generate ${requestedCount} unique, concise ${validDifficulty}-level MCQs on "${cleanTopic}".${batchFocusHint} Keep stems brief (1 sentence), provide 4 concise options, set correctAnswer to the exact right option string, correctIndex (0-3), and give a crisp 1-sentence explanation (<=20 words).${avoidClause}`;
 
-  const responseSchema = {
-    type: 'OBJECT',
-    properties: {
-      title: {
-        type: 'STRING',
-        description: 'Concise quiz title.',
-      },
-      questions: {
-        type: 'ARRAY',
-        items: {
-          type: 'OBJECT',
-          properties: {
-            question: { type: 'STRING' },
-            options: {
-              type: 'ARRAY',
-              items: { type: 'STRING' },
-            },
-            correctAnswer: { type: 'STRING' },
-            correctIndex: { type: 'INTEGER' },
-            explanation: { type: 'STRING' },
-          },
-          required: ['question', 'options', 'correctAnswer', 'correctIndex', 'explanation'],
-        },
-      },
-    },
-    required: ['title', 'questions'],
-  };
-
-  const buildBody = (includeThinking: boolean) => ({
+  const requestBody = {
     contents: [{ role: 'user', parts: [{ text: quizPrompt }] }],
     systemInstruction: {
       parts: [
         {
-          text: 'You are a university professor creating concise, accurate multiple-choice exams. Return strict compact JSON matching the schema.',
+          text: 'You are a university professor creating concise, accurate multiple-choice exams. Return ONLY valid compact JSON with this exact shape: {"title":"string","questions":[{"question":"string","options":["opt1","opt2","opt3","opt4"],"correctAnswer":"exact matching option string","correctIndex":0,"explanation":"string"}]}.',
         },
       ],
     },
     generationConfig: {
+      temperature: 0.4,
+      maxOutputTokens: 8192,
       responseMimeType: 'application/json',
-      responseSchema,
-      ...(includeThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
-  });
+  };
 
-  let upstreamRes = await callGeminiRest(
+  const upstreamRes = await callGeminiRest(
     selectedModel,
     'generateContent',
     apiKey,
-    buildBody(true)
+    requestBody
   );
 
   if (!upstreamRes.ok) {
-    const firstErr = await parseGoogleErrorResponse(upstreamRes);
-    if (isThinkingConfigRejection(firstErr)) {
-      upstreamRes = await callGeminiRest(
-        selectedModel,
-        'generateContent',
-        apiKey,
-        buildBody(false)
-      );
-      if (!upstreamRes.ok) {
-        const retryErr = await parseGoogleErrorResponse(upstreamRes);
-        return res.status(retryErr.status).json({
-          error: retryErr.message,
-          rawError: retryErr.rawError,
-          code: retryErr.code,
-          retryable: retryErr.retryable,
-        });
-      }
-    } else {
-      return res.status(firstErr.status).json({
-        error: firstErr.message,
-        rawError: firstErr.rawError,
-        code: firstErr.code,
-        retryable: firstErr.retryable,
-      });
-    }
+    const err = await parseGoogleErrorResponse(upstreamRes);
+    return res.status(err.status).json({
+      error: err.message,
+      rawError: err.rawError,
+      code: err.code,
+      retryable: err.retryable,
+    });
   }
 
   const data = await upstreamRes.json();

@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, Type, type Model } from '@google/genai';
+import { GoogleGenAI, type Model } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -102,21 +102,10 @@ function sortModelsByPriority(models: string[]): string[] {
   });
 }
 
-/**
- * Minimizes internal reasoning latency using thinkingBudget: 0.
- * Automatically falls back without thinkingConfig if a model rejects it.
- */
-function buildLowLatencyThinkingConfig(): { thinkingBudget: number } {
-  return { thinkingBudget: 0 };
-}
-
-function isThinkingConfigRejection(err: unknown): boolean {
-  const raw = err instanceof Error ? err.message : String(err ?? '');
-  const lower = raw.toLowerCase();
-  return (
-    (lower.includes('thinking') || lower.includes('thinkingbudget') || lower.includes('thinkinglevel')) &&
-    (lower.includes('400') || lower.includes('invalid') || lower.includes('not support') || lower.includes('unsupported'))
-  );
+function stripJsonCodeFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
 }
 
 async function discoverAvailableModels(ai: GoogleGenAI, forceRefresh = false): Promise<string[]> {
@@ -517,43 +506,20 @@ async function startServer() {
 
       const ai = getGeminiClient();
       selectedModel = await resolveSelectedModel(ai, (req.body as { model?: string })?.model);
-      const thinkingConfig = buildLowLatencyThinkingConfig();
 
-      const startStream = async (useThinkingConfig: boolean) =>
-        ai.models.generateContentStream({
-          model: selectedModel,
-          contents: payload.trimmedMessages,
-          config: {
-            systemInstruction: payload.systemInstruction,
-            ...(useThinkingConfig && thinkingConfig ? { thinkingConfig } : {}),
-          },
-        });
-
-      let streamResult: AsyncGenerator<{ text?: string }>;
-      try {
-        streamResult = (await startStream(true)) as AsyncGenerator<{ text?: string }>;
-      } catch (err) {
-        if (thinkingConfig && isThinkingConfigRejection(err)) {
-          streamResult = (await startStream(false)) as AsyncGenerator<{ text?: string }>;
-        } else {
-          throw err;
-        }
-      }
+      const streamResult = (await ai.models.generateContentStream({
+        model: selectedModel,
+        contents: payload.trimmedMessages,
+        config: {
+          systemInstruction: payload.systemInstruction,
+          temperature: 0.7,
+          maxOutputTokens: 4096,
+        },
+      })) as AsyncGenerator<{ text?: string }>;
 
       // Pull the first chunk BEFORE committing SSE 200 headers so 404/503/429 failover cleanly
-      let iterator = streamResult[Symbol.asyncIterator]();
-      let firstStep: IteratorResult<{ text?: string }>;
-      try {
-        firstStep = await iterator.next();
-      } catch (err) {
-        if (thinkingConfig && isThinkingConfigRejection(err)) {
-          const fallbackStream = (await startStream(false)) as AsyncGenerator<{ text?: string }>;
-          iterator = fallbackStream[Symbol.asyncIterator]();
-          firstStep = await iterator.next();
-        } else {
-          throw err;
-        }
-      }
+      const iterator = streamResult[Symbol.asyncIterator]();
+      const firstStep = await iterator.next();
 
       if (clientClosed) return;
 
@@ -647,31 +613,16 @@ async function startServer() {
 
       const ai = getGeminiClient();
       selectedModel = await resolveSelectedModel(ai, (req.body as { model?: string })?.model);
-      const thinkingConfig = buildLowLatencyThinkingConfig();
 
-      let response;
-      try {
-        response = await ai.models.generateContent({
-          model: selectedModel,
-          contents: payload.trimmedMessages,
-          config: {
-            systemInstruction: payload.systemInstruction,
-            ...(thinkingConfig ? { thinkingConfig } : {}),
-          },
-        });
-      } catch (err) {
-        if (thinkingConfig && isThinkingConfigRejection(err)) {
-          response = await ai.models.generateContent({
-            model: selectedModel,
-            contents: payload.trimmedMessages,
-            config: {
-              systemInstruction: payload.systemInstruction,
-            },
-          });
-        } else {
-          throw err;
-        }
-      }
+      const response = await ai.models.generateContent({
+        model: selectedModel,
+        contents: payload.trimmedMessages,
+        config: {
+          systemInstruction: payload.systemInstruction,
+          temperature: 0.7,
+          maxOutputTokens: 4096,
+        },
+      });
 
       const reply = (response.text ?? '').trim();
       if (!reply) {
@@ -769,66 +720,22 @@ async function startServer() {
 
       const ai = getGeminiClient();
       selectedModel = await resolveSelectedModel(ai, model);
-      const thinkingConfig = buildLowLatencyThinkingConfig();
 
       const quizContents = `Generate ${requestedCount} unique, concise ${validDifficulty}-level MCQs on "${cleanTopic}".${batchFocusHint} Keep stems brief (1 sentence), provide 4 concise options, set correctAnswer to the exact right option string, correctIndex (0-3), and give a crisp 1-sentence explanation (<=20 words).${avoidClause}`;
 
-      const baseQuizConfig = {
-        systemInstruction:
-          'You are a university professor creating concise, accurate multiple-choice exams. Return strict compact JSON matching the schema.',
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            title: {
-              type: Type.STRING,
-              description: 'Concise quiz title.',
-            },
-            questions: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  question: { type: Type.STRING },
-                  options: {
-                    type: Type.ARRAY,
-                    items: { type: Type.STRING },
-                  },
-                  correctAnswer: { type: Type.STRING },
-                  correctIndex: { type: Type.INTEGER },
-                  explanation: { type: Type.STRING },
-                },
-                required: ['question', 'options', 'correctAnswer', 'correctIndex', 'explanation'],
-              },
-            },
-          },
-          required: ['title', 'questions'],
+      const response = await ai.models.generateContent({
+        model: selectedModel,
+        contents: quizContents,
+        config: {
+          systemInstruction:
+            'You are a university professor creating concise, accurate multiple-choice exams. Return ONLY valid compact JSON with this exact shape: {"title":"string","questions":[{"question":"string","options":["opt1","opt2","opt3","opt4"],"correctAnswer":"exact matching option string","correctIndex":0,"explanation":"string"}]}.',
+          temperature: 0.4,
+          maxOutputTokens: 8192,
+          responseMimeType: 'application/json',
         },
-      };
+      });
 
-      let response;
-      try {
-        response = await ai.models.generateContent({
-          model: selectedModel,
-          contents: quizContents,
-          config: {
-            ...baseQuizConfig,
-            ...(thinkingConfig ? { thinkingConfig } : {}),
-          },
-        });
-      } catch (err) {
-        if (thinkingConfig && isThinkingConfigRejection(err)) {
-          response = await ai.models.generateContent({
-            model: selectedModel,
-            contents: quizContents,
-            config: baseQuizConfig,
-          });
-        } else {
-          throw err;
-        }
-      }
-
-      const rawJson = (response.text ?? '').trim();
+      const rawJson = stripJsonCodeFences(response.text ?? '');
       const parsed = JSON.parse(rawJson) as {
         title?: string;
         questions?: Array<{
