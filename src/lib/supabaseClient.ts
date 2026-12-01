@@ -3,9 +3,6 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const FALLBACK_SUPABASE_URL = 'https://jrmnrwuzsvngusfztskh.supabase.co';
 const SUPABASE_PROXY_PATH = '/supabase-proxy';
 
-export const SUPABASE_NETWORK_ERROR_MESSAGE =
-  'Unable to reach Supabase server. Check your internet/VPN connection or verify VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in AI Studio Secrets.';
-
 function resolveDirectSupabaseUrl(rawValue: unknown): string {
   if (typeof rawValue !== 'string') return FALLBACK_SUPABASE_URL;
 
@@ -46,21 +43,18 @@ function shouldUseDeployedProxy(): boolean {
   return true;
 }
 
-function resolveSupabaseUrl(rawValue: unknown): string {
-  const directUrl = resolveDirectSupabaseUrl(rawValue);
-  if (shouldUseDeployedProxy()) {
-    const origin = window.location.origin.replace(/\/+$/, '');
-    return `${origin}${SUPABASE_PROXY_PATH}`;
-  }
-  return directUrl;
-}
-
 function resolveSupabaseAnonKey(rawValue: unknown): string {
   if (typeof rawValue !== 'string') return '';
   return rawValue.trim().replace(/^["']|["']$/g, '').trim();
 }
 
-export const supabaseUrl = resolveSupabaseUrl(import.meta.env.VITE_SUPABASE_URL);
+const usingDeployedProxy = shouldUseDeployedProxy();
+const directSupabaseUrl = resolveDirectSupabaseUrl(import.meta.env.VITE_SUPABASE_URL);
+
+export const supabaseUrl = usingDeployedProxy
+  ? `${window.location.origin.replace(/\/+$/, '')}${SUPABASE_PROXY_PATH}`
+  : directSupabaseUrl;
+
 const supabaseAnonKey = resolveSupabaseAnonKey(import.meta.env.VITE_SUPABASE_ANON_KEY);
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
@@ -71,56 +65,72 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
         persistSession: true,
         autoRefreshToken: true,
       },
+      ...(usingDeployedProxy
+        ? {
+            global: {
+              headers: {
+                apikey: supabaseAnonKey,
+              },
+            },
+          }
+        : {}),
     })
   : null;
 
-export function isFetchNetworkError(err: unknown): boolean {
-  if (err instanceof TypeError) {
-    return /failed to fetch|fetch|network/i.test(err.message);
-  }
+/**
+ * Formats the real error returned by Supabase (including status and code when present)
+ * without hiding or replacing it with a generic network message.
+ */
+export function formatSupabaseAuthError(err: unknown, fallbackMessage: string): string {
   if (err && typeof err === 'object') {
-    const message =
-      'message' in err && typeof (err as { message?: unknown }).message === 'string'
-        ? (err as { message: string }).message
-        : '';
-    const name =
-      'name' in err && typeof (err as { name?: unknown }).name === 'string'
-        ? (err as { name: string }).name
-        : '';
+    const record = err as {
+      message?: unknown;
+      status?: unknown;
+      code?: unknown;
+      error_description?: unknown;
+      name?: unknown;
+    };
+
+    const rawMessage =
+      typeof record.message === 'string' && record.message.trim()
+        ? record.message.trim()
+        : typeof record.error_description === 'string' && record.error_description.trim()
+          ? record.error_description.trim()
+          : '';
+
+    const metaParts: string[] = [];
     if (
-      /failed to fetch|networkerror|network request failed|load failed|authretryablefetcherror/i.test(
-        `${name} ${message}`
-      )
+      (typeof record.status === 'number' && record.status > 0) ||
+      (typeof record.status === 'string' && record.status.trim())
     ) {
-      return true;
+      metaParts.push(`status: ${record.status}`);
+    }
+    if (typeof record.code === 'string' && record.code.trim()) {
+      metaParts.push(`code: ${record.code.trim()}`);
+    }
+
+    if (rawMessage) {
+      return metaParts.length > 0 ? `${rawMessage} (${metaParts.join(', ')})` : rawMessage;
+    }
+
+    if (typeof record.name === 'string' && record.name.trim()) {
+      return metaParts.length > 0
+        ? `${record.name.trim()} (${metaParts.join(', ')})`
+        : record.name.trim();
     }
   }
-  return false;
-}
 
-export function formatSupabaseAuthError(err: unknown, fallbackMessage: string): string {
-  if (isFetchNetworkError(err)) {
-    return SUPABASE_NETWORK_ERROR_MESSAGE;
+  if (typeof err === 'string' && err.trim()) {
+    return err.trim();
   }
-  if (err instanceof Error && err.message.trim()) {
-    return err.message;
-  }
-  if (
-    err &&
-    typeof err === 'object' &&
-    'message' in err &&
-    typeof (err as { message?: unknown }).message === 'string' &&
-    (err as { message: string }).message.trim()
-  ) {
-    return (err as { message: string }).message;
-  }
+
   return fallbackMessage;
 }
 
 export function getSupabaseClient(): SupabaseClient {
   if (!supabase) {
     throw new Error(
-      'Supabase is not configured. Verify VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in AI Studio Secrets.'
+      'Supabase is not configured. Verify VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.'
     );
   }
   return supabase;
