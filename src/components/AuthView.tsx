@@ -202,7 +202,7 @@ export function AuthView({
 
   return (
     <div className="relative min-h-screen bg-[#FAF7FC] text-[#16121C] flex flex-col isolate">
-      {/* Clearly Visible Academic Campus Background Layer */}
+      {/* Subtle Low-Opacity Academic Campus Watermark Layer */}
       <div
         aria-hidden="true"
         className="fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none"
@@ -210,12 +210,12 @@ export function AuthView({
         <img
           src={ASSETS.campusHero}
           alt=""
-          className="w-full h-full object-cover object-center brightness-[1.06]"
+          className="w-full h-full object-cover object-center opacity-[0.14] saturate-[0.85]"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-white/68 via-white/35 to-white/20" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#FAF7FC]/85 via-[#FAF7FC]/75 to-[#FAF7FC]/92" />
       </div>
 
-      <header className="w-full border-b border-[#E9D8EE] bg-white px-6 py-3.5 flex items-center justify-between gap-6 shadow-xs">
+      <header className="w-full border-b border-[#E9D8EE] bg-white/95 backdrop-blur-xs px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 shadow-xs shadow-[#8C1D7D]/[0.03]">
         <button type="button" onClick={onReturnToLanding} className="shrink-0">
           <BrandLogo />
         </button>

@@ -66,7 +66,7 @@ export function LandingPage({
 
   return (
     <div className="relative min-h-screen bg-[#FAF7FC] text-[#16121C] flex flex-col isolate">
-      {/* Clearly Visible Academic Campus Background Layer */}
+      {/* Subtle Low-Opacity Academic Campus Watermark Layer */}
       <div
         aria-hidden="true"
         className="fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none"
@@ -74,13 +74,13 @@ export function LandingPage({
         <img
           src={ASSETS.campusHero}
           alt=""
-          className="w-full h-full object-cover object-center brightness-[1.06]"
+          className="w-full h-full object-cover object-center opacity-[0.14] saturate-[0.85]"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-white/80 via-white/45 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#FAF7FC]/85 via-[#FAF7FC]/75 to-[#FAF7FC]/92" />
       </div>
 
       {/* Clean Minimalist Top Navbar */}
-      <header className="sticky top-0 z-40 bg-white border-b border-[#E9D8EE] shadow-xs">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-[#E9D8EE] shadow-xs shadow-[#8C1D7D]/[0.03]">
         <div className="max-w-7xl mx-auto px-6 lg:px-10 h-16 flex items-center justify-between gap-6">
           <a href="#top" className="shrink-0">
             <BrandLogo />

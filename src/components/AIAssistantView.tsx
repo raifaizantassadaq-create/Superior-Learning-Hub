@@ -938,12 +938,12 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 max-w-full">
           {/* Prompt Presets Segmented Control */}
           <div
             role="tablist"
             aria-label="Study assistant preset"
-            className="inline-flex items-center gap-1 p-1 bg-[#F4EEF8] rounded-xl overflow-x-auto"
+            className="inline-flex items-center gap-1 p-1 bg-[#F4EEF8] border border-[#E9D8EE]/80 rounded-xl overflow-x-auto max-w-full"
           >
             {(
               [
@@ -959,10 +959,10 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
                 role="tab"
                 aria-selected={mode === item.id}
                 onClick={() => setMode(item.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-3 py-1.5 text-xs rounded-lg transition-all duration-150 whitespace-nowrap shrink-0 ${
                   mode === item.id
-                    ? 'bg-white text-[#8C1D7D] shadow-xs'
-                    : 'text-[#524B5E] hover:text-[#1E1B24]'
+                    ? 'bg-white text-[#8C1D7D] font-semibold ring-1 ring-[#E9D8EE]/80 shadow-xs'
+                    : 'font-medium text-[#524B5E] hover:text-[#1E1B24]'
                 }`}
               >
                 {item.label}
@@ -973,10 +973,10 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
           <button
             type="button"
             onClick={() => setSpeed((prev) => (prev === 'standard' ? 'fast' : 'standard'))}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border transition-all duration-150 whitespace-nowrap shrink-0 ${
               speed === 'fast'
-                ? 'bg-[#F4EEF8] border-[#8C1D7D] text-[#8C1D7D]'
-                : 'bg-white border-[#E9D8EE] text-[#524B5E] hover:bg-[#FAF7FC]'
+                ? 'bg-[#F4EEF8] border-[#8C1D7D]/60 text-[#8C1D7D] shadow-2xs'
+                : 'bg-white border-[#E9D8EE] text-[#524B5E] hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC]'
             }`}
           >
             <Zap className="w-3.5 h-3.5" />
@@ -997,7 +997,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
               setLoading(false);
               setError(null);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] transition-all duration-150 whitespace-nowrap shrink-0"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             New Chat
@@ -1006,9 +1006,9 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
       </div>
 
       {/* Main Conversation Surface */}
-      <div className="bg-white border border-[#E9D8EE] rounded-2xl flex flex-col h-[calc(100vh-245px)] min-h-[540px] overflow-hidden">
+      <div className="bg-white border border-[#E9D8EE] rounded-2xl shadow-sm shadow-[#8C1D7D]/[0.04] flex flex-col h-[calc(100vh-235px)] min-h-[560px] overflow-hidden">
         {/* Starter Prompts Row */}
-        <div className="px-5 py-3 border-b border-[#F1E6F5] bg-[#FAF7FC] flex items-center gap-2 overflow-x-auto">
+        <div className="px-4 sm:px-5 py-3 border-b border-[#F1E6F5] bg-[#FAF7FC]/85 flex items-center gap-2 overflow-x-auto">
           <span className="text-xs font-medium text-[#787086] whitespace-nowrap shrink-0">
             Preset prompts:
           </span>
@@ -1018,7 +1018,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
               type="button"
               disabled={loading || isRecording}
               onClick={() => void sendPrompt(prompt, [])}
-              className="px-3 py-1.5 text-xs text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] transition-colors whitespace-nowrap shrink-0 max-w-xs truncate"
+              className="px-3 py-1.5 text-xs text-[#524B5E] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#FAF7FC] shadow-2xs transition-all duration-150 whitespace-nowrap shrink-0 max-w-xs truncate"
             >
               {prompt}
             </button>
@@ -1026,7 +1026,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
         </div>
 
         {/* Message Stream */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
           {messages.map((turn, idx) => {
             const isUser = turn.role === 'user';
             const turnVoiceNotes =
@@ -1043,10 +1043,10 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
                 className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
               >
                 <div
-                  className={`max-w-3xl rounded-2xl px-4 py-3.5 text-sm ${
+                  className={`max-w-[92%] sm:max-w-3xl rounded-2xl px-4 py-3.5 text-sm break-words shadow-xs ${
                     isUser
-                      ? 'bg-[#8C1D7D] text-white'
-                      : 'bg-[#FAF7FC] border border-[#E9D8EE] text-[#1E1B24]'
+                      ? 'bg-[#8C1D7D] text-white shadow-[#8C1D7D]/15'
+                      : 'bg-[#FAF7FC] border border-[#E9D8EE] text-[#1E1B24] shadow-[#8C1D7D]/[0.03]'
                   }`}
                 >
                   {isUser ? (
@@ -1203,10 +1203,17 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
           })}
 
           {loading && !streamingTurnId && (
-            <div className="flex items-start">
-              <div className="bg-[#FAF7FC] border border-[#E9D8EE] rounded-2xl px-4 py-3.5 text-sm text-[#524B5E] inline-flex items-center gap-2.5">
-                <Loader2 className="w-4 h-4 animate-spin text-[#8C1D7D]" />
-                <span>Connecting to Gemini...</span>
+            <div className="flex items-start" role="status" aria-live="polite">
+              <div className="w-full max-w-md bg-[#FAF7FC] border border-[#E9D8EE] rounded-2xl px-4 py-4 shadow-xs shadow-[#8C1D7D]/[0.03] space-y-3">
+                <div className="inline-flex items-center gap-2 text-xs font-medium text-[#524B5E]">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#8C1D7D]" />
+                  <span>Preparing study response...</span>
+                </div>
+                <div className="space-y-2 animate-pulse" aria-hidden="true">
+                  <div className="h-2.5 bg-[#ECE0F4] rounded-full w-11/12" />
+                  <div className="h-2.5 bg-[#ECE0F4] rounded-full w-4/5" />
+                  <div className="h-2.5 bg-[#ECE0F4] rounded-full w-2/3" />
+                </div>
               </div>
             </div>
           )}
@@ -1429,7 +1436,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
           ) : (
             <form
               onSubmit={handleSubmit}
-              className="p-4 pt-2.5 flex flex-col sm:flex-row sm:items-end gap-2.5"
+              className="p-3.5 sm:p-4 pt-2.5 flex flex-col sm:flex-row sm:items-end gap-2.5 min-w-0"
             >
               {/* Multimodal & Direct Voice Action Buttons */}
               <div className="flex items-center gap-1.5 shrink-0">
@@ -1439,7 +1446,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
                   disabled={loading}
                   title="Capture photo with camera"
                   aria-label="Capture photo with camera"
-                  className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-colors"
+                  className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-all duration-150"
                 >
                   <Camera className="w-4 h-4" />
                 </button>
@@ -1450,7 +1457,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
                   disabled={loading}
                   title="Attach photo, PDF, or text file"
                   aria-label="Attach photo, PDF, or text file"
-                  className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-colors"
+                  className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-all duration-150"
                 >
                   <Paperclip className="w-4 h-4" />
                 </button>
@@ -1461,14 +1468,14 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
                   disabled={loading}
                   title="Record & send direct Urdu / English voice message"
                   aria-label="Record direct voice message"
-                  className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#8C1D7D] hover:border-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-colors"
+                  className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#8C1D7D] hover:border-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-all duration-150"
                 >
                   <Mic className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="flex-1 flex items-end gap-2.5">
-                <div className="flex-1">
+              <div className="flex-1 flex items-end gap-2.5 min-w-0">
+                <div className="flex-1 min-w-0">
                   <textarea
                     rows={2}
                     dir="auto"
@@ -1495,14 +1502,14 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
                                 : 'Type in English or Urdu, paste a screenshot (Ctrl+V), or tap Mic to send a voice note...'
                     }
                     aria-label="Study prompt"
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:outline-none resize-none"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:ring-2 focus:ring-[#8C1D7D]/15 focus:outline-none resize-none transition-all duration-150"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={!canSubmit}
-                  className="h-11 px-5 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+                  className="h-11 px-4 sm:px-5 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium rounded-xl shadow-xs shadow-[#8C1D7D]/20 transition-all duration-150 inline-flex items-center gap-2 whitespace-nowrap shrink-0"
                 >
                   {loading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

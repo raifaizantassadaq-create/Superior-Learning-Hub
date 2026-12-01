@@ -1031,6 +1031,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
+                aria-current={isActive ? 'page' : undefined}
                 title={collapsed ? item.label : undefined}
                 onClick={() => {
                   setActiveTab(item.id);
@@ -1039,15 +1040,15 @@ export default function App() {
                 }}
                 className={`w-full flex items-center ${
                   collapsed ? 'justify-center px-2' : 'justify-between px-3'
-                } py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
+                } py-2.5 rounded-xl text-sm transition-all duration-150 whitespace-nowrap ${
                   isActive
-                    ? 'bg-[#F4EEF8] text-[#8C1D7D]'
-                    : 'text-[#524B5E] hover:bg-[#FAF7FC] hover:text-[#1E1B24]'
+                    ? 'bg-[#F4EEF8] text-[#8C1D7D] font-semibold ring-1 ring-[#E9D8EE] shadow-2xs'
+                    : 'font-medium text-[#524B5E] hover:bg-[#FAF7FC] hover:text-[#1E1B24]'
                 }`}
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${
+                    className={`w-4 h-4 shrink-0 transition-colors ${
                       isActive ? 'text-[#8C1D7D]' : 'text-[#8E849D]'
                     }`}
                   />
@@ -1067,10 +1068,10 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#FAF7FC] text-[#1E1B24] flex">
+    <div className="min-h-screen bg-[#FAF7FC] text-[#1E1B24] flex overflow-x-clip">
       {/* Collapsible Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex lg:flex-col bg-white border-r border-[#E9D8EE] fixed inset-y-0 left-0 z-30 transition-[width] duration-200 ${
+        className={`hidden lg:flex lg:flex-col bg-white border-r border-[#E9D8EE] shadow-xs shadow-[#8C1D7D]/[0.03] fixed inset-y-0 left-0 z-30 transition-[width] duration-200 ${
           sidebarCollapsed ? 'w-[76px]' : 'w-[268px]'
         }`}
       >
@@ -1182,14 +1183,14 @@ export default function App() {
         }`}
       >
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-20 h-16 bg-white/95 backdrop-blur-xs border-b border-[#E9D8EE] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-20 h-16 bg-white/95 backdrop-blur-xs border-b border-[#E9D8EE] shadow-xs shadow-[#8C1D7D]/[0.03] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-4">
           {/* Left: Mobile menu + mobile logo + Global Search */}
-          <div className="flex items-center gap-3 flex-1 max-w-lg min-w-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 flex-1 max-w-lg min-w-0">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-[#524B5E] hover:text-[#1E1B24] rounded-lg shrink-0"
+              className="lg:hidden p-2 -ml-2 text-[#524B5E] hover:text-[#1E1B24] hover:bg-[#FAF7FC] rounded-xl transition-colors shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -1216,12 +1217,12 @@ export default function App() {
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="Search notes, courses, or @usernames..."
                 aria-label="Global search for notes or usernames"
-                className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:ring-2 focus:ring-[#8C1D7D]/15 focus:outline-none transition-all duration-150"
               />
 
               {/* Live Global Search Results Dropdown */}
               {searchFocused && globalSearch.trim().length > 0 && (
-                <div className="absolute left-0 right-0 mt-1.5 bg-white border border-[#E9D8EE] rounded-2xl shadow-xl shadow-[#8C1D7D]/10 overflow-hidden z-40">
+                <div className="absolute left-0 right-0 mt-2 bg-white border border-[#E9D8EE] rounded-2xl shadow-lg shadow-[#8C1D7D]/[0.08] overflow-hidden z-40">
                   {searchResults.matchedPeers.length === 0 &&
                   searchResults.matchedNotes.length === 0 ? (
                     <p className="p-4 text-xs text-[#787086]">
@@ -1292,14 +1293,14 @@ export default function App() {
                   closePopovers();
                   setQuickCreateOpen(next);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl shadow-xs shadow-[#8C1D7D]/20 transition-all duration-150 whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Quick Create</span>
               </button>
 
               {quickCreateOpen && (
-                <div className="absolute right-0 mt-2 w-52 bg-white border border-[#E9D8EE] rounded-2xl shadow-xl shadow-[#8C1D7D]/10 p-1.5 z-40">
+                <div className="absolute right-0 mt-2 w-52 bg-white border border-[#E9D8EE] rounded-2xl shadow-lg shadow-[#8C1D7D]/[0.08] p-1.5 z-40">
                   {[
                     { label: 'New Lecture Note', tab: 'library' as NavTab },
                     { label: 'Schedule Study Task', tab: 'planner' as NavTab },
@@ -1333,7 +1334,7 @@ export default function App() {
                   closePopovers();
                   setNotificationsOpen(next);
                 }}
-                className="relative p-2 text-[#524B5E] hover:text-[#1E1B24] bg-white border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] transition-colors"
+                className="relative p-2 text-[#524B5E] hover:text-[#1E1B24] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] transition-all duration-150"
               >
                 <Bell className="w-4 h-4" />
                 {unreadNotificationsCount > 0 && (
@@ -1344,7 +1345,7 @@ export default function App() {
               </button>
 
               {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white border border-[#E9D8EE] rounded-2xl shadow-xl shadow-[#8C1D7D]/10 overflow-hidden z-40">
+                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white border border-[#E9D8EE] rounded-2xl shadow-lg shadow-[#8C1D7D]/[0.08] overflow-hidden z-40">
                   <div className="px-4 py-3 border-b border-[#F1E6F5] flex items-center justify-between">
                     <span className="text-xs font-semibold text-[#1E1B24]">Notifications</span>
                     <button
@@ -1394,7 +1395,7 @@ export default function App() {
                   closePopovers();
                   setProfileMenuOpen(next);
                 }}
-                className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-xl border border-transparent hover:border-[#E9D8EE] hover:bg-[#FAF7FC] transition-colors"
+                className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-xl border border-transparent hover:border-[#E9D8EE] hover:bg-[#FAF7FC] transition-all duration-150"
               >
                 <Avatar src={profile.avatar} name={profile.fullName} size="sm" />
                 <span className="hidden sm:inline text-xs font-mono font-medium text-[#524B5E] whitespace-nowrap">
@@ -1403,7 +1404,7 @@ export default function App() {
               </button>
 
               {profileMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white border border-[#E9D8EE] rounded-2xl shadow-xl shadow-[#8C1D7D]/10 p-1.5 z-40">
+                <div className="absolute right-0 mt-2 w-56 bg-white border border-[#E9D8EE] rounded-2xl shadow-lg shadow-[#8C1D7D]/[0.08] p-1.5 z-40">
                   <div className="px-3 py-2 border-b border-[#F1E6F5] mb-1">
                     <p className="text-xs font-semibold text-[#1E1B24] truncate">
                       {profile.fullName}
@@ -1456,7 +1457,7 @@ export default function App() {
         </header>
 
         {/* Main Active Dashboard Module */}
-        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+        <main className="flex-1 w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 min-w-0">
           <motion.div
             key={activeTab}
             initial={{ opacity: 0, y: 8 }}

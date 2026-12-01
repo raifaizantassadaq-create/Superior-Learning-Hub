@@ -88,8 +88,8 @@ export function CallModal({
           aria-label={`Incoming ${incomingCall.type} call from ${incomingCall.peer.fullName}`}
           className="fixed inset-0 z-50 bg-[#1E1B24]/65 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="bg-white border border-[#E9D8EE] rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl space-y-5">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4EEF8] text-[#8C1D7D] text-xs font-medium">
+          <div className="bg-white border border-[#E9D8EE] rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl shadow-[#1E1B24]/25 space-y-5">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4EEF8] border border-[#E9D8EE] text-[#8C1D7D] text-xs font-medium">
               <PhoneIncoming className="w-3.5 h-3.5" />
               Incoming {incomingCall.type === 'video' ? 'Video' : 'Voice'} Study Call
             </div>
@@ -108,7 +108,7 @@ export function CallModal({
               <button
                 type="button"
                 onClick={onRejectIncoming}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium bg-red-600 hover:bg-red-700 text-white shadow-xs transition-all duration-150 whitespace-nowrap"
               >
                 <PhoneOff className="w-4 h-4" />
                 Decline
@@ -116,7 +116,7 @@ export function CallModal({
               <button
                 type="button"
                 onClick={onAcceptIncoming}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all duration-150 whitespace-nowrap"
               >
                 {incomingCall.type === 'video' ? (
                   <Video className="w-4 h-4" />
@@ -241,11 +241,11 @@ export function CallModal({
             </div>
 
             {/* Call Controls */}
-            <div className="px-6 py-5 bg-[#17131D] border-t border-[#32273D] flex flex-wrap items-center justify-center gap-3">
+            <div className="px-4 sm:px-6 py-4 sm:py-5 bg-[#17131D] border-t border-[#32273D] flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={onToggleMute}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 whitespace-nowrap ${
                   muted
                     ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
                     : 'bg-[#2D2437] hover:bg-[#3A2F47] text-white'
@@ -260,7 +260,7 @@ export function CallModal({
                   <button
                     type="button"
                     onClick={onToggleCamera}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 whitespace-nowrap ${
                       cameraOff
                         ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
                         : 'bg-[#2D2437] hover:bg-[#3A2F47] text-white'
@@ -272,7 +272,7 @@ export function CallModal({
                   <button
                     type="button"
                     onClick={onToggleScreenShare}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 whitespace-nowrap ${
                       screenSharing
                         ? 'bg-[#8C1D7D] text-white'
                         : 'bg-[#2D2437] hover:bg-[#3A2F47] text-white'
@@ -287,7 +287,7 @@ export function CallModal({
               <button
                 type="button"
                 onClick={onEndCall}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium bg-red-600 hover:bg-red-700 text-white shadow-xs transition-all duration-150 whitespace-nowrap"
               >
                 <PhoneOff className="w-4 h-4" />
                 End Call

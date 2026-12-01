@@ -396,10 +396,10 @@ export function ChatHubView({
         </p>
       </div>
 
-      <div className="bg-white border border-[#E9D8EE] rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 h-[calc(100vh-225px)] min-h-[540px]">
+      <div className="bg-white border border-[#E9D8EE] rounded-2xl shadow-sm shadow-[#8C1D7D]/[0.04] overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[600px] lg:h-[calc(100vh-215px)]">
         {/* Left Added Contacts & Filter-Only Search */}
-        <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#E9D8EE] flex flex-col">
-          <div className="p-4 border-b border-[#F1E6F5]">
+        <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#E9D8EE] flex flex-col max-h-64 lg:max-h-none min-h-0 bg-white">
+          <div className="p-3.5 sm:p-4 border-b border-[#F1E6F5]">
             <div className="flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 text-[#8E849D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -409,7 +409,7 @@ export function ChatHubView({
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Search added contacts..."
                   aria-label="Search added contacts"
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:outline-none"
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:ring-2 focus:ring-[#8C1D7D]/15 focus:outline-none transition-all duration-150"
                 />
               </div>
               <button
@@ -417,7 +417,7 @@ export function ChatHubView({
                 onClick={() => openAddPeerModal()}
                 title="Add peer by @username"
                 aria-label="Add peer by @username"
-                className="w-10 h-10 rounded-xl bg-[#7A186D] hover:bg-[#641259] text-white flex items-center justify-center shrink-0 transition-colors shadow-xs"
+                className="w-10 h-10 rounded-xl bg-[#8C1D7D] hover:bg-[#7A186D] text-white flex items-center justify-center shrink-0 transition-all duration-150 shadow-xs shadow-[#8C1D7D]/20"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -457,8 +457,10 @@ export function ChatHubView({
                       setSelectedPeerId(peer.id);
                       onMarkRead(peer.id);
                     }}
-                    className={`w-full text-left p-4 flex items-start gap-3 transition-colors ${
-                      isSelected ? 'bg-[#F4EEF8]/80' : 'hover:bg-[#FAF7FC]'
+                    className={`w-full text-left px-4 py-3.5 flex items-start gap-3 transition-all duration-150 ${
+                      isSelected
+                        ? 'bg-[#F4EEF8] ring-1 ring-inset ring-[#E9D8EE]'
+                        : 'hover:bg-[#FAF7FC]'
                     }`}
                   >
                     <div className="relative shrink-0">
@@ -504,12 +506,12 @@ export function ChatHubView({
         </aside>
 
         {/* Right Conversation & Calling Workspace */}
-        <section className="lg:col-span-8 flex flex-col min-h-0">
+        <section className="lg:col-span-8 flex flex-col min-h-[420px] lg:min-h-0">
           {activePeer ? (
             <>
               {/* Conversation Header */}
-              <div className="px-5 py-3.5 border-b border-[#E9D8EE] flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3 min-w-0">
+              <div className="px-4 sm:px-5 py-3.5 border-b border-[#E9D8EE] bg-white flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div className="relative shrink-0">
                     <Avatar src={activePeer.avatar} name={activePeer.fullName} size="md" />
                     <span
@@ -524,11 +526,11 @@ export function ChatHubView({
                     />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <h2 className="text-sm font-semibold text-[#1E1B24] truncate">
                         {activePeer.fullName}
                       </h2>
-                      <span className="text-xs font-mono text-[#8C1D7D] truncate">
+                      <span className="text-xs font-mono text-[#8C1D7D] truncate hidden sm:inline">
                         {activePeer.username}
                       </span>
                     </div>
@@ -542,24 +544,24 @@ export function ChatHubView({
                   <button
                     type="button"
                     onClick={() => onStartCall(activePeer, 'audio')}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] shadow-2xs transition-all duration-150 whitespace-nowrap"
                   >
                     <Phone className="w-3.5 h-3.5 text-[#8C1D7D]" />
-                    Voice Call
+                    <span className="hidden sm:inline">Voice Call</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onStartCall(activePeer, 'video')}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl shadow-xs shadow-[#8C1D7D]/20 transition-all duration-150 whitespace-nowrap"
                   >
                     <Video className="w-3.5 h-3.5" />
-                    Video Call
+                    <span className="hidden sm:inline">Video Call</span>
                   </button>
                 </div>
               </div>
 
               {/* Message List */}
-              <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-[#FAF7FC]/60">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-[#FAF7FC]/75">
                 {activePeer.messages.length === 0 ? (
                   <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center px-6">
                     <div className="w-12 h-12 rounded-2xl bg-[#F4EEF8] text-[#7A186D] flex items-center justify-center mb-3">
@@ -597,13 +599,17 @@ export function ChatHubView({
                         className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                       >
                         <div
-                          className={`max-w-md rounded-2xl px-4 py-3 text-sm space-y-2.5 ${
+                          className={`max-w-[85%] sm:max-w-md rounded-2xl px-4 py-3 text-sm space-y-2.5 shadow-xs ${
                             isMe
-                              ? 'bg-[#8C1D7D] text-white'
-                              : 'bg-white border border-[#E9D8EE] text-[#1E1B24]'
+                              ? 'bg-[#8C1D7D] text-white shadow-[#8C1D7D]/15'
+                              : 'bg-white border border-[#E9D8EE] text-[#1E1B24] shadow-[#8C1D7D]/[0.03]'
                           }`}
                         >
-                          {msg.text && <p className="leading-relaxed whitespace-pre-wrap">{msg.text}</p>}
+                          {msg.text && (
+                            <p className="leading-relaxed whitespace-pre-wrap break-words">
+                              {msg.text}
+                            </p>
+                          )}
 
                           {msg.attachment && (
                             <div
@@ -749,7 +755,7 @@ export function ChatHubView({
                   </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="flex items-center gap-2.5">
+                <form onSubmit={handleSubmit} className="flex items-center gap-2 sm:gap-2.5 min-w-0">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -763,7 +769,7 @@ export function ChatHubView({
                     aria-label="Attach PDF, image, or text file (up to 50MB)"
                     title="Attach file (PDF, PNG, JPG, GIF, WEBP, TXT — up to 50MB)"
                     onClick={() => fileInputRef.current?.click()}
-                    className="p-2.5 text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl hover:bg-[#F4EEF8] disabled:opacity-50 transition-colors shrink-0"
+                    className="p-2.5 text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/45 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-all duration-150 shrink-0"
                   >
                     <Paperclip className="w-4 h-4" />
                   </button>
@@ -771,7 +777,7 @@ export function ChatHubView({
                     <button
                       type="button"
                       onClick={attachSamplePdf}
-                      className="hidden sm:inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl hover:bg-[#F4EEF8] transition-colors whitespace-nowrap shrink-0"
+                      className="hidden sm:inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/40 hover:bg-[#F4EEF8] transition-all duration-150 whitespace-nowrap shrink-0"
                     >
                       <FileText className="w-3.5 h-3.5 text-[#8C1D7D]" />
                       Sample PDF
@@ -782,15 +788,15 @@ export function ChatHubView({
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     placeholder={`Message ${activePeer.username}...`}
-                    className="flex-1 px-3.5 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:outline-none"
+                    className="flex-1 min-w-0 px-3.5 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:ring-2 focus:ring-[#8C1D7D]/15 focus:outline-none transition-all duration-150"
                   />
                   <button
                     type="submit"
                     disabled={uploadingFile || (!draft.trim() && !pendingAttachment)}
-                    className="px-4 py-2.5 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="px-3.5 sm:px-4 py-2.5 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 text-white text-sm font-medium rounded-xl shadow-xs shadow-[#8C1D7D]/20 transition-all duration-150 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <Send className="w-4 h-4" />
-                    Send
+                    <span className="hidden sm:inline">Send</span>
                   </button>
                 </form>
               </div>
