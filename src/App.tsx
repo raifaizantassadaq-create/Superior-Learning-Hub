@@ -38,6 +38,7 @@ import { ProfileView } from './components/ProfileView';
 import { QuizCornerView } from './components/QuizCornerView';
 import { StudyPlannerView } from './components/StudyPlannerView';
 import { useWebRTCCall } from './hooks/useWebRTCCall';
+import { isDesignatedAdmin, resolveAccountRole } from './lib/adminAccess';
 import { supabase } from './lib/supabaseClient';
 import {
   broadcastConversationMessage,
@@ -88,6 +89,7 @@ import type {
   ActivityEvent,
   AdminUserRecord,
   BadgeItem,
+  CampusAnnouncement,
   ChatAttachment,
   CommunityPost,
   ExchangeItem,
@@ -149,10 +151,63 @@ const SIDEBAR_GROUPS: NavGroup[] = [
   },
 ];
 
+const CAMPUS_ANNOUNCEMENT_STORAGE_KEY = 'slh_campus_announcement_v1';
+
+const DEFAULT_CAMPUS_ANNOUNCEMENT: CampusAnnouncement = {
+  id: 'notice-welcome',
+  title: 'Midterm Study Week & AI Practice Hub Open',
+  message:
+    'Use the AI Study Assistant for Urdu/English explanations and generate custom multiple-choice quizzes in Practice Quiz Corner ahead of midterms.',
+  category: 'General Notice',
+  authorUsername: '@faizan00',
+  updatedAt: 'Today',
+};
+
+function loadSavedAnnouncement(): CampusAnnouncement | null {
+  try {
+    const raw = window.localStorage.getItem(CAMPUS_ANNOUNCEMENT_STORAGE_KEY);
+    if (raw === null) return DEFAULT_CAMPUS_ANNOUNCEMENT;
+    if (raw === 'null' || raw === '') return null;
+    const parsed = JSON.parse(raw) as Partial<CampusAnnouncement>;
+    if (typeof parsed.title === 'string' && typeof parsed.message === 'string') {
+      return {
+        id: parsed.id || 'notice-saved',
+        title: parsed.title,
+        message: parsed.message,
+        category:
+          parsed.category === 'Exam Update' || parsed.category === 'Campus Event'
+            ? parsed.category
+            : 'General Notice',
+        authorUsername: parsed.authorUsername || '@faizan00',
+        updatedAt: parsed.updatedAt || 'Recently',
+      };
+    }
+  } catch {
+    // Ignore storage read errors in restricted iframes
+  }
+  return DEFAULT_CAMPUS_ANNOUNCEMENT;
+}
+
+function isAdminUrlRequested(): boolean {
+  try {
+    const path = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.toLowerCase();
+    const tabParam = new URLSearchParams(window.location.search).get('tab')?.toLowerCase();
+    return path === '/admin' || path.startsWith('/admin/') || hash === '#admin' || tabParam === 'admin';
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
-  const [viewMode, setViewMode] = useState<AppViewMode>('landing');
+  const initialAdminRequested = useMemo(() => isAdminUrlRequested(), []);
+  const [viewMode, setViewMode] = useState<AppViewMode>(
+    initialAdminRequested ? 'dashboard' : 'landing'
+  );
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'signup'>('signup');
-  const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [activeTab, setActiveTab] = useState<NavTab>(
+    initialAdminRequested ? 'admin' : 'overview'
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -169,7 +224,10 @@ export default function App() {
 
   // Domain State
   const [isSupabaseAuthenticated, setIsSupabaseAuthenticated] = useState(false);
-  const [profile, setProfile] = useState<StudentProfile>(INITIAL_PROFILE);
+  const [profile, setProfile] = useState<StudentProfile>({
+    ...INITIAL_PROFILE,
+    role: resolveAccountRole(INITIAL_PROFILE),
+  });
   const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
   const [activities, setActivities] = useState<ActivityEvent[]>(INITIAL_ACTIVITY);
   const [notes, setNotes] = useState<StudyNote[]>(INITIAL_NOTES);
@@ -183,6 +241,12 @@ export default function App() {
   const [badges, setBadges] = useState<BadgeItem[]>(INITIAL_BADGES);
   const [feedbackList, setFeedbackList] = useState<FeedbackSubmission[]>(INITIAL_FEEDBACK);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>(INITIAL_ADMIN_USERS);
+  const [campusAnnouncement, setCampusAnnouncement] = useState<CampusAnnouncement | null>(() =>
+    loadSavedAnnouncement()
+  );
+
+  // Designated admin check: strictly @faizan00 or su92-bssem-f25-231@superior.edu.pk
+  const isAdmin = useMemo(() => isDesignatedAdmin(profile), [profile]);
 
   const activeTabRef = useRef<NavTab>(activeTab);
   activeTabRef.current = activeTab;
@@ -198,7 +262,15 @@ export default function App() {
 
   // Hydrate authenticated user workspace from Supabase
   const hydrateSupabaseWorkspace = useCallback(async (user: import('@supabase/supabase-js').User) => {
-    const studentProfile = await fetchProfileByUserId(user);
+    const rawProfile = await fetchProfileByUserId(user);
+    const resolvedRole = resolveAccountRole({
+      username: rawProfile.username,
+      email: rawProfile.email || user.email,
+    });
+    const studentProfile: StudentProfile = {
+      ...rawProfile,
+      role: resolvedRole,
+    };
     setProfile(studentProfile);
     setIsSupabaseAuthenticated(true);
     setViewMode('dashboard');
@@ -238,12 +310,13 @@ export default function App() {
         void hydrateSupabaseWorkspace(session.user);
       } else if (event === 'SIGNED_OUT') {
         setIsSupabaseAuthenticated(false);
-        setProfile(INITIAL_PROFILE);
+        setProfile({ ...INITIAL_PROFILE, role: resolveAccountRole(INITIAL_PROFILE) });
         setPeers(INITIAL_PEERS);
         setPosts(INITIAL_POSTS);
         setLostFoundItems(INITIAL_LOST_FOUND);
         setFeedbackList(INITIAL_FEEDBACK);
         setAdminUsers(INITIAL_ADMIN_USERS);
+        setActiveTab('overview');
       }
     });
 
@@ -906,55 +979,144 @@ export default function App() {
     []
   );
 
+  const handleSaveAnnouncement = useCallback(
+    (payload: Omit<CampusAnnouncement, 'id' | 'authorUsername' | 'updatedAt'>) => {
+      if (!isAdmin) return;
+      const next: CampusAnnouncement = {
+        id: `notice-${Date.now()}`,
+        title: payload.title,
+        message: payload.message,
+        category: payload.category,
+        authorUsername: profile.username,
+        updatedAt: formatTimestampLabel(new Date().toISOString()),
+      };
+      setCampusAnnouncement(next);
+      try {
+        window.localStorage.setItem(CAMPUS_ANNOUNCEMENT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage write errors
+      }
+    },
+    [isAdmin, profile.username]
+  );
+
+  const handleClearAnnouncement = useCallback(() => {
+    if (!isAdmin) return;
+    setCampusAnnouncement(null);
+    try {
+      window.localStorage.setItem(CAMPUS_ANNOUNCEMENT_STORAGE_KEY, 'null');
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [isAdmin]);
+
   const handleToggleUserStatus = useCallback(
     (userId: string) => {
+      if (!isAdmin) return;
       setAdminUsers((prev) =>
         prev.map((u) => {
           if (u.id !== userId) return u;
+          if (isDesignatedAdmin({ username: u.username, email: u.email })) return u;
           const nextStatus = u.status === 'Active' ? 'Suspended' : 'Active';
-          if (isSupabaseAuthenticated && profile.role === 'admin') {
+          if (isSupabaseAuthenticated) {
             void updateAdminUserStatusInSupabase(userId, nextStatus);
           }
           return { ...u, status: nextStatus };
         })
       );
     },
-    [isSupabaseAuthenticated, profile.role]
+    [isAdmin, isSupabaseAuthenticated]
   );
+
+  const handleRemoveTestUser = useCallback(
+    (userId: string) => {
+      if (!isAdmin) return;
+      setAdminUsers((prev) =>
+        prev.filter((u) => {
+          if (u.id !== userId) return true;
+          return isDesignatedAdmin({ username: u.username, email: u.email });
+        })
+      );
+    },
+    [isAdmin]
+  );
+
+  const handleResetTestData = useCallback(() => {
+    if (!isAdmin) return;
+    setPosts(INITIAL_POSTS.map((p) => ({ ...p, flagged: false, flagReason: undefined })));
+    setLostFoundItems(INITIAL_LOST_FOUND);
+    setFeedbackList(INITIAL_FEEDBACK);
+    if (!isSupabaseAuthenticated) {
+      setAdminUsers(INITIAL_ADMIN_USERS);
+    }
+    setCampusAnnouncement(DEFAULT_CAMPUS_ANNOUNCEMENT);
+    try {
+      window.localStorage.setItem(
+        CAMPUS_ANNOUNCEMENT_STORAGE_KEY,
+        JSON.stringify(DEFAULT_CAMPUS_ANNOUNCEMENT)
+      );
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [isAdmin, isSupabaseAuthenticated]);
 
   const handleModeratePost = useCallback(
     (postId: string, action: 'approve' | 'remove') => {
+      if (!isAdmin) return;
       if (action === 'remove') {
         setPosts((prev) => prev.filter((p) => p.id !== postId));
-        if (isSupabaseAuthenticated && profile.role === 'admin') {
+        if (isSupabaseAuthenticated) {
           void deleteCommunityPostInSupabase(postId);
         }
       } else {
         setPosts((prev) =>
           prev.map((p) => (p.id === postId ? { ...p, flagged: false, flagReason: undefined } : p))
         );
-        if (isSupabaseAuthenticated && profile.role === 'admin') {
+        if (isSupabaseAuthenticated) {
           void updateCommunityPostInSupabase(postId, { flagged: false, flag_reason: null });
         }
       }
     },
-    [isSupabaseAuthenticated, profile.role]
+    [isAdmin, isSupabaseAuthenticated]
   );
 
   const handleToggleFeedbackStatus = useCallback(
     (feedbackId: string) => {
+      if (!isAdmin) return;
       setFeedbackList((prev) =>
         prev.map((f) => {
           if (f.id !== feedbackId) return f;
           const nextStatus = f.status === 'Open' ? 'Resolved' : 'Open';
-          if (isSupabaseAuthenticated && profile.role === 'admin') {
+          if (isSupabaseAuthenticated) {
             void updateFeedbackStatusInSupabase(feedbackId, nextStatus);
           }
           return { ...f, status: nextStatus };
         })
       );
     },
-    [isSupabaseAuthenticated, profile.role]
+    [isAdmin, isSupabaseAuthenticated]
+  );
+
+  const visibleSidebarGroups = useMemo(() => {
+    return SIDEBAR_GROUPS.map((group) => {
+      const items = group.items
+        .filter((item) => item.id !== 'admin' || isAdmin)
+        .map((item) => (item.id === 'admin' ? { ...item, label: 'Admin Panel' } : item));
+      return {
+        category:
+          group.category === 'Account & Admin'
+            ? isAdmin
+              ? 'Account & Admin'
+              : 'Account'
+            : group.category,
+        items,
+      };
+    }).filter((group) => group.items.length > 0);
+  }, [isAdmin]);
+
+  const totalChatMessagesCount = useMemo(
+    () => peers.reduce((sum, peer) => sum + peer.messages.length, 0),
+    [peers]
   );
 
   // VIEW 1: PUBLIC LANDING FRONT PAGE
@@ -984,10 +1146,20 @@ export default function App() {
         initialMode={authInitialMode}
         currentUser={profile}
         onCompleteAuth={(updated, isSupaAuth) => {
-          setProfile((prev) => ({ ...prev, ...updated }));
+          setProfile((prev) => {
+            const merged = { ...prev, ...updated };
+            return {
+              ...merged,
+              role: resolveAccountRole(merged),
+            };
+          });
           if (isSupaAuth) {
             setIsSupabaseAuthenticated(true);
           } else if (updated.username && updated.fullName) {
+            const isRegisteredAdmin = isDesignatedAdmin({
+              username: updated.username,
+              email: updated.email || profile.email,
+            });
             setAdminUsers((prev) => [
               {
                 id: `u-${Date.now()}`,
@@ -996,7 +1168,7 @@ export default function App() {
                 university: updated.university || 'Superior University',
                 email: updated.email || profile.email,
                 major: updated.university || 'Undergraduate',
-                role: 'Student',
+                role: isRegisteredAdmin ? 'Admin' : 'Student',
                 status: 'Active',
                 joinedAt: 'Just now',
               },
@@ -1018,7 +1190,7 @@ export default function App() {
   // VIEW 3: ULTRA-PROFESSIONAL STUDENT DASHBOARD
   const renderSidebarNav = (collapsed: boolean, onItemClick?: () => void) => (
     <nav aria-label="Dashboard navigation" className="flex-1 px-2.5 py-4 space-y-5 overflow-y-auto">
-      {SIDEBAR_GROUPS.map((group) => (
+      {visibleSidebarGroups.map((group) => (
         <div key={group.category} className="space-y-1">
           {!collapsed && (
             <p className="px-3 text-[11px] font-semibold text-[#787086] tracking-wide">
@@ -1415,14 +1587,26 @@ export default function App() {
                 <span className="hidden sm:inline text-xs font-mono font-medium text-[#524B5E] whitespace-nowrap">
                   {profile.username}
                 </span>
+                {isAdmin && (
+                  <span className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded-md bg-[#F4EEF8] border border-[#E9D8EE] text-[#8C1D7D] whitespace-nowrap">
+                    Admin
+                  </span>
+                )}
               </button>
 
               {profileMenuOpen && (
                 <div className="absolute right-0 mt-2 w-56 bg-white border border-[#E9D8EE] rounded-2xl shadow-lg shadow-[#8C1D7D]/[0.08] p-1.5 z-40">
                   <div className="px-3 py-2 border-b border-[#F1E6F5] mb-1">
-                    <p className="text-xs font-semibold text-[#1E1B24] truncate">
-                      {profile.fullName}
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-[#1E1B24] truncate">
+                        {profile.fullName}
+                      </p>
+                      {isAdmin && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded-md bg-[#F4EEF8] border border-[#E9D8EE] text-[#8C1D7D] shrink-0">
+                          Admin
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[11px] font-mono text-[#8C1D7D] truncate">
                       {profile.username}
                     </p>
@@ -1438,6 +1622,19 @@ export default function App() {
                     <User className="w-3.5 h-3.5 text-[#8E849D]" />
                     My Profile & Badges
                   </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('admin');
+                        setProfileMenuOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs font-medium text-[#8C1D7D] hover:bg-[#F4EEF8] rounded-xl flex items-center gap-2"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#8C1D7D]" />
+                      Admin Panel
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1485,6 +1682,8 @@ export default function App() {
                 tasks={tasks}
                 peers={peers}
                 activities={activities}
+                announcement={campusAnnouncement}
+                isAdmin={isAdmin}
                 onToggleTask={handleToggleTask}
                 onNavigate={setActiveTab}
               />
@@ -1561,6 +1760,7 @@ export default function App() {
               <ProfileView
                 profile={profile}
                 badges={badges}
+                isAdmin={isAdmin}
                 onUpdateProfile={handleUpdateProfile}
                 onSubmitFeedback={handleSubmitFeedback}
               />
@@ -1568,16 +1768,27 @@ export default function App() {
 
             {activeTab === 'admin' && (
               <AdminPanelView
+                currentUser={profile}
                 isSupabaseAuthenticated={isSupabaseAuthenticated}
-                isAdmin={profile.role === 'admin'}
+                isAdmin={isAdmin}
                 adminUsers={adminUsers}
+                activeConversationsCount={peers.length}
+                totalMessagesCount={totalChatMessagesCount}
+                quizzesCompleted={profile.quizzesCompleted}
+                notesCount={notes.length}
+                announcement={campusAnnouncement}
                 flaggedPosts={posts.filter((p) => p.flagged)}
                 lostFoundItems={lostFoundItems}
                 feedbackList={feedbackList}
+                onSaveAnnouncement={handleSaveAnnouncement}
+                onClearAnnouncement={handleClearAnnouncement}
                 onToggleUserStatus={handleToggleUserStatus}
+                onRemoveTestUser={handleRemoveTestUser}
+                onResetTestData={handleResetTestData}
                 onModeratePost={handleModeratePost}
                 onUpdateLostFoundStatus={handleUpdateLostFoundStatus}
                 onToggleFeedbackStatus={handleToggleFeedbackStatus}
+                onReturnToOverview={() => setActiveTab('overview')}
               />
             )}
           </motion.div>

@@ -6,6 +6,7 @@ import { Avatar } from './Avatar';
 interface ProfileViewProps {
   profile: StudentProfile;
   badges: BadgeItem[];
+  isAdmin?: boolean;
   onUpdateProfile: (patch: Partial<StudentProfile>) => void;
   onSubmitFeedback: (
     item: Omit<FeedbackSubmission, 'id' | 'createdAt' | 'status' | 'senderName' | 'senderUsername'>
@@ -15,6 +16,7 @@ interface ProfileViewProps {
 export function ProfileView({
   profile,
   badges,
+  isAdmin = false,
   onUpdateProfile,
   onSubmitFeedback,
 }: ProfileViewProps) {
@@ -97,13 +99,18 @@ export function ProfileView({
             <div className="flex flex-col sm:flex-row items-start gap-5 flex-1">
               <Avatar src={profile.avatar} name={profile.fullName} size="xl" />
               <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <h2 className="font-display text-xl font-semibold text-[#1E1B24]">
                     {profile.fullName}
                   </h2>
                   <span className="font-mono text-sm font-medium text-[#8C1D7D]">
                     {profile.username}
                   </span>
+                  {isAdmin && (
+                    <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded-md bg-[#F4EEF8] border border-[#E9D8EE] text-[#8C1D7D]">
+                      Admin
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-[#787086] mt-1">
                   {profile.university} · {profile.year} · {profile.email}

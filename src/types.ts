@@ -254,3 +254,12 @@ export interface AdminUserRecord {
   status: 'Active' | 'Suspended';
   joinedAt: string;
 }
+
+export interface CampusAnnouncement {
+  id: string;
+  title: string;
+  message: string;
+  category: 'General Notice' | 'Exam Update' | 'Campus Event';
+  authorUsername: string;
+  updatedAt: string;
+}
