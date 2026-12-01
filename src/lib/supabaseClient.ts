@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const FALLBACK_SUPABASE_URL = 'https://jrmnrwuzsvngusfztskh.supabase.co';
+const FALLBACK_SUPABASE_URL = 'https://rfgitexvfmctdayeuzyo.supabase.co';
 const SUPABASE_PROXY_PATH = '/api/supabase-proxy';
 
 function resolveDirectSupabaseUrl(rawValue: unknown): string {

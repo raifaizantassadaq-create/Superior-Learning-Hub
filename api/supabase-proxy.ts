@@ -1,4 +1,27 @@
-const UPSTREAM_ORIGIN = 'https://jrmnrwuzsvngusfztskh.supabase.co';
+const DEFAULT_SUPABASE_URL = 'https://rfgitexvfmctdayeuzyo.supabase.co';
+
+function resolveUpstreamOrigin(): string {
+  const envUrl =
+    (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+      ?.VITE_SUPABASE_URL || '';
+  const raw = (envUrl || DEFAULT_SUPABASE_URL)
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .trim()
+    .replace(/\/+$/, '');
+
+  try {
+    const parsed = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
+    if (parsed.protocol === 'https:' && parsed.hostname.endsWith('.supabase.co')) {
+      return parsed.origin;
+    }
+  } catch {
+    // Fall back to default active Supabase project URL
+  }
+  return DEFAULT_SUPABASE_URL;
+}
+
+const UPSTREAM_ORIGIN = resolveUpstreamOrigin();
 
 const ALLOWED_REQUEST_HEADERS: Array<[string, string]> = [
   ['apikey', 'apikey'],
