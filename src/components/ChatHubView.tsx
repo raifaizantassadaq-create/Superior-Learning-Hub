@@ -1,19 +1,28 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  AlertCircle,
+  Download,
   FileText,
   Image as ImageIcon,
-  Mic,
-  MicOff,
-  MonitorUp,
+  Loader2,
+  MessageCircle,
   Paperclip,
   Phone,
-  PhoneOff,
+  Plus,
   Search,
   Send,
+  UserPlus,
   Video,
-  VideoOff,
   X,
 } from 'lucide-react';
+import {
+  formatFileSizeLabel,
+  isSafeHttpOrBlobUrl,
+  isValidUuid,
+  lookupProfileByUsername,
+  uploadChatAttachmentToSupabase,
+  validateChatAttachmentFile,
+} from '../services/supabaseService';
 import type { ChatAttachment, PeerContact, StudentProfile } from '../types';
 import { Avatar } from './Avatar';
 
@@ -21,16 +30,125 @@ interface ChatHubViewProps {
   currentUser: StudentProfile;
   peers: PeerContact[];
   initialPeerUsername?: string | null;
-  onSendMessage: (peerId: string, text: string, attachment?: ChatAttachment) => void;
+  isSupabaseAuthenticated?: boolean;
+  onSendMessage: (
+    peerId: string,
+    text: string,
+    attachment?: ChatAttachment
+  ) => Promise<void> | void;
   onMarkRead: (peerId: string) => void;
+  onAddPeer: (peer: PeerContact) => Promise<void> | void;
+  onStartCall: (peer: PeerContact, type: 'audio' | 'video') => void;
+}
+
+interface CampusProfileDirectoryEntry {
+  username: string;
+  fullName: string;
+  major: string;
+  year: string;
+  status: PeerContact['status'];
+  avatar: string;
+}
+
+// Local demo directory used only in offline/preview mode
+const CAMPUS_DIRECTORY: CampusProfileDirectoryEntry[] = [
+  {
+    username: '@zara_khan',
+    fullName: 'Zara Khan',
+    major: 'Software Engineering',
+    year: 'Year 3',
+    status: 'Online',
+    avatar: '',
+  },
+  {
+    username: '@bilal_ahmed',
+    fullName: 'Bilal Ahmed',
+    major: 'Artificial Intelligence',
+    year: 'Year 2',
+    status: 'In Study Session',
+    avatar: '',
+  },
+  {
+    username: '@ayesha_malik',
+    fullName: 'Ayesha Malik',
+    major: 'Data Science',
+    year: 'Year 4',
+    status: 'Online',
+    avatar: '',
+  },
+  {
+    username: '@sofia_martinez',
+    fullName: 'Sofia Martinez',
+    major: 'Biomedical Sciences',
+    year: 'Year 3',
+    status: 'Offline',
+    avatar: '',
+  },
+  {
+    username: '@liam_oconnor',
+    fullName: "Liam O'Connor",
+    major: 'Electrical Engineering',
+    year: 'Year 2',
+    status: 'Online',
+    avatar: '',
+  },
+];
+
+function normalizeUsername(raw: string): string {
+  const cleaned = raw.trim().replace(/^@+/, '').toLowerCase();
+  return cleaned ? `@${cleaned}` : '';
+}
+
+function formatNameFromHandle(handle: string): string {
+  const core = handle.replace(/^@/, '');
+  return core
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+function resolveDemoPeerByUsername(normalizedUsername: string): PeerContact {
+  const directoryMatch = CAMPUS_DIRECTORY.find(
+    (entry) => entry.username.toLowerCase() === normalizedUsername.toLowerCase()
+  );
+
+  if (directoryMatch) {
+    return {
+      id: `peer-${directoryMatch.username.slice(1)}`,
+      username: directoryMatch.username,
+      fullName: directoryMatch.fullName,
+      avatar: directoryMatch.avatar,
+      major: directoryMatch.major,
+      year: directoryMatch.year,
+      status: directoryMatch.status,
+      unreadCount: 0,
+      messages: [],
+    };
+  }
+
+  return {
+    id: `peer-${normalizedUsername.slice(1)}-${Date.now()}`,
+    username: normalizedUsername,
+    fullName: formatNameFromHandle(normalizedUsername) || normalizedUsername,
+    avatar: '',
+    major: 'Superior Learning Hub Student',
+    year: 'Undergraduate',
+    status: 'Online',
+    unreadCount: 0,
+    messages: [],
+  };
 }
 
 export function ChatHubView({
   currentUser,
   peers,
   initialPeerUsername,
+  isSupabaseAuthenticated = false,
   onSendMessage,
   onMarkRead,
+  onAddPeer,
+  onStartCall,
 }: ChatHubViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPeerId, setSelectedPeerId] = useState<string>(() => {
@@ -44,16 +162,35 @@ export function ChatHubView({
   });
   const [draft, setDraft] = useState('');
   const [pendingAttachment, setPendingAttachment] = useState<ChatAttachment | null>(null);
-  const [callModal, setCallModal] = useState<{ type: 'audio' | 'video'; peer: PeerContact } | null>(
-    null
-  );
-  const [callSeconds, setCallSeconds] = useState(0);
-  const [muted, setMuted] = useState(false);
-  const [cameraOff, setCameraOff] = useState(false);
-  const [screenSharing, setScreenSharing] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [chatNotice, setChatNotice] = useState<string | null>(null);
+
+  // Add Contact by @username modal state
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [newUsernameInput, setNewUsernameInput] = useState('');
+  const [addError, setAddError] = useState<string | null>(null);
+  const [lookingUpPeer, setLookingUpPeer] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const addInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!addModalOpen) return;
+    const focusTimer = window.setTimeout(() => addInputRef.current?.focus(), 40);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAddModalOpen(false);
+        setAddError(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [addModalOpen]);
 
   useEffect(() => {
     if (initialPeerUsername) {
@@ -67,26 +204,20 @@ export function ChatHubView({
     }
   }, [initialPeerUsername, peers, onMarkRead]);
 
+  // Keep a valid active selection when peers load asynchronously
+  useEffect(() => {
+    if (!selectedPeerId && peers.length > 0) {
+      setSelectedPeerId(peers[0].id);
+    }
+  }, [peers, selectedPeerId]);
+
   const activePeer = peers.find((p) => p.id === selectedPeerId) ?? peers[0];
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activePeer?.messages.length, selectedPeerId]);
 
-  useEffect(() => {
-    if (!callModal) {
-      setCallSeconds(0);
-      setMuted(false);
-      setCameraOff(false);
-      setScreenSharing(false);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setCallSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [callModal]);
-
+  // Strictly filters only the user's already-added contacts/conversations
   const filteredPeers = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return peers;
@@ -98,46 +229,164 @@ export function ChatHubView({
     );
   }, [peers, searchTerm]);
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+  const unaddedCampusSuggestions = useMemo(() => {
+    if (isSupabaseAuthenticated) return [];
+    const addedSet = new Set(peers.map((p) => p.username.toLowerCase()));
+    return CAMPUS_DIRECTORY.filter(
+      (entry) =>
+        !addedSet.has(entry.username.toLowerCase()) &&
+        entry.username.toLowerCase() !== currentUser.username.toLowerCase()
+    );
+  }, [isSupabaseAuthenticated, peers, currentUser.username]);
+
+  const openAddPeerModal = (prefill = '') => {
+    setNewUsernameInput(prefill);
+    setAddError(null);
+    setAddModalOpen(true);
+  };
+
+  const handleAddPeerSubmit = async (rawInput: string) => {
+    const normalized = normalizeUsername(rawInput);
+    if (!normalized) {
+      setAddError('Enter a student @username to add them to your contacts.');
+      return;
+    }
+    if (!/^@[a-z0-9_]{3,24}$/.test(normalized)) {
+      setAddError('Use 3–24 letters, numbers, or underscores (e.g., @zara_khan).');
+      return;
+    }
+    if (normalized.toLowerCase() === currentUser.username.toLowerCase()) {
+      setAddError("That's your own @username. Enter a classmate's handle instead.");
+      return;
+    }
+
+    const existing = peers.find((p) => p.username.toLowerCase() === normalized.toLowerCase());
+    if (existing) {
+      setSearchTerm('');
+      setSelectedPeerId(existing.id);
+      onMarkRead(existing.id);
+      setAddModalOpen(false);
+      setNewUsernameInput('');
+      setAddError(null);
+      return;
+    }
+
+    if (isSupabaseAuthenticated) {
+      setLookingUpPeer(true);
+      setAddError(null);
+      try {
+        const foundPeer = await lookupProfileByUsername(normalized);
+        if (!foundPeer) {
+          setAddError(`No registered student found with ${normalized}.`);
+          return;
+        }
+        if (foundPeer.id === currentUser.id) {
+          setAddError("That's your own account. Enter a classmate's @username.");
+          return;
+        }
+        await onAddPeer(foundPeer);
+        setSearchTerm('');
+        setSelectedPeerId(foundPeer.id);
+        setAddModalOpen(false);
+        setNewUsernameInput('');
+        setAddError(null);
+      } catch (err) {
+        setAddError(err instanceof Error ? err.message : 'Unable to look up that @username.');
+      } finally {
+        setLookingUpPeer(false);
+      }
+      return;
+    }
+
+    const createdPeer = resolveDemoPeerByUsername(normalized);
+    await onAddPeer(createdPeer);
+    setSearchTerm('');
+    setSelectedPeerId(createdPeer.id);
+    setAddModalOpen(false);
+    setNewUsernameInput('');
+    setAddError(null);
+  };
+
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+
+    setChatNotice(null);
+    const validationErr = validateChatAttachmentFile(file);
+    if (validationErr) {
+      setChatNotice(validationErr);
+      return;
+    }
+
+    if (isSupabaseAuthenticated && isValidUuid(currentUser.id)) {
+      setUploadingFile(true);
+      try {
+        const uploaded = await uploadChatAttachmentToSupabase(currentUser.id, file);
+        setPendingAttachment(uploaded);
+      } catch (err) {
+        setChatNotice(err instanceof Error ? err.message : 'Attachment upload failed.');
+      } finally {
+        setUploadingFile(false);
+      }
+      return;
+    }
+
     const isImage = file.type.startsWith('image/');
-    const sizeKb = Math.max(1, Math.round(file.size / 1024));
-    const sizeLabel = sizeKb >= 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`;
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    const fileType: ChatAttachment['fileType'] = isImage
+      ? 'image'
+      : ext === 'pdf'
+        ? 'pdf'
+        : ext === 'txt'
+          ? 'text'
+          : 'file';
+    const objectUrl = URL.createObjectURL(file);
 
     setPendingAttachment({
       id: `att-${Date.now()}`,
       name: file.name,
-      fileType: isImage ? 'image' : 'pdf',
-      size: sizeLabel,
-      previewUrl: isImage ? URL.createObjectURL(file) : undefined,
+      fileType,
+      mimeType: file.type || undefined,
+      size: formatFileSizeLabel(file.size),
+      url: objectUrl,
+      previewUrl: isImage ? objectUrl : undefined,
     });
-    e.target.value = '';
   };
 
   const attachSamplePdf = () => {
+    setChatNotice(null);
     setPendingAttachment({
       id: `att-${Date.now()}`,
       name: 'Midterm_Formula_Sheet_2026.pdf',
       fileType: 'pdf',
+      mimeType: 'application/pdf',
       size: '920 KB',
     });
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!activePeer || (!draft.trim() && !pendingAttachment)) return;
-    onSendMessage(activePeer.id, draft.trim(), pendingAttachment ?? undefined);
+    if (!activePeer || uploadingFile || sendingMessage || (!draft.trim() && !pendingAttachment)) {
+      return;
+    }
+
+    const textToSend = draft.trim();
+    const attachmentToSend = pendingAttachment ?? undefined;
+    setChatNotice(null);
     setDraft('');
     setPendingAttachment(null);
-  };
+    setSendingMessage(true);
 
-  const formatTimer = (sec: number) => {
-    const m = Math.floor(sec / 60)
-      .toString()
-      .padStart(2, '0');
-    const s = (sec % 60).toString().padStart(2, '0');
-    return `${m}:${s}`;
+    try {
+      await onSendMessage(activePeer.id, textToSend, attachmentToSend);
+    } catch (err) {
+      setChatNotice(err instanceof Error ? err.message : 'Message failed to send.');
+      setDraft(textToSend);
+      setPendingAttachment(attachmentToSend ?? null);
+    } finally {
+      setSendingMessage(false);
+    }
   };
 
   return (
@@ -147,32 +396,59 @@ export function ChatHubView({
           Student Chat & Calling Hub
         </h1>
         <p className="text-sm text-[#787086] mt-1">
-          Find peers by their Special Username (@username), share PDF notes or images, and start
-          study calls.
+          Add classmates by their Special Username (@username), share PDF notes or images up to
+          50MB, and start live study calls.
         </p>
       </div>
 
       <div className="bg-white border border-[#E9D8EE] rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 h-[calc(100vh-225px)] min-h-[540px]">
-        {/* Left Peer Directory & Search */}
+        {/* Left Added Contacts & Filter-Only Search */}
         <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#E9D8EE] flex flex-col">
           <div className="p-4 border-b border-[#F1E6F5]">
-            <div className="relative">
-              <Search className="w-4 h-4 text-[#8E849D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search by @username or name..."
-                aria-label="Search peers by username"
-                className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:outline-none"
-              />
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-4 h-4 text-[#8E849D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search added contacts..."
+                  aria-label="Search added contacts"
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => openAddPeerModal()}
+                title="Add peer by @username"
+                aria-label="Add peer by @username"
+                className="w-10 h-10 rounded-xl bg-[#7A186D] hover:bg-[#641259] text-white flex items-center justify-center shrink-0 transition-colors shadow-xs"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-[#F1E6F5]">
             {filteredPeers.length === 0 ? (
-              <div className="p-6 text-center text-sm text-[#787086]">
-                No peers found matching &ldquo;{searchTerm}&rdquo;.
+              <div className="p-6 text-center space-y-3">
+                <p className="text-sm text-[#787086] leading-relaxed">
+                  No added contacts match — click + to add a classmate by @username
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openAddPeerModal(
+                      searchTerm.trim().startsWith('@')
+                        ? searchTerm.trim()
+                        : searchTerm.trim().replace(/\s+/g, '_')
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#7A186D] hover:bg-[#641259] rounded-xl transition-colors"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Add by @username
+                </button>
               </div>
             ) : (
               filteredPeers.map((peer) => {
@@ -270,7 +546,7 @@ export function ChatHubView({
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setCallModal({ type: 'audio', peer: activePeer })}
+                    onClick={() => onStartCall(activePeer, 'audio')}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
                   >
                     <Phone className="w-3.5 h-3.5 text-[#8C1D7D]" />
@@ -278,7 +554,7 @@ export function ChatHubView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCallModal({ type: 'video', peer: activePeer })}
+                    onClick={() => onStartCall(activePeer, 'video')}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl transition-colors whitespace-nowrap"
                   >
                     <Video className="w-3.5 h-3.5" />
@@ -289,68 +565,144 @@ export function ChatHubView({
 
               {/* Message List */}
               <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-[#FAF7FC]/60">
-                {activePeer.messages.map((msg) => {
-                  const isMe =
-                    msg.senderUsername.toLowerCase() === currentUser.username.toLowerCase() ||
-                    msg.senderUsername === '@maya_lin';
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
-                    >
-                      <div
-                        className={`max-w-md rounded-2xl px-4 py-3 text-sm space-y-2.5 ${
-                          isMe
-                            ? 'bg-[#8C1D7D] text-white'
-                            : 'bg-white border border-[#E9D8EE] text-[#1E1B24]'
-                        }`}
-                      >
-                        {msg.text && <p className="leading-relaxed">{msg.text}</p>}
-
-                        {msg.attachment && (
-                          <div
-                            className={`rounded-xl overflow-hidden border ${
-                              isMe
-                                ? 'border-white/20 bg-white/10'
-                                : 'border-[#E9D8EE] bg-[#FAF7FC]'
-                            }`}
-                          >
-                            {msg.attachment.fileType === 'image' && msg.attachment.previewUrl ? (
-                              <img
-                                src={msg.attachment.previewUrl}
-                                alt={msg.attachment.name}
-                                referrerPolicy="no-referrer"
-                                className="w-full max-h-48 object-cover"
-                              />
-                            ) : null}
-                            <div className="px-3 py-2 flex items-center gap-2.5 text-xs">
-                              {msg.attachment.fileType === 'image' ? (
-                                <ImageIcon className="w-4 h-4 shrink-0" />
-                              ) : (
-                                <FileText className="w-4 h-4 shrink-0" />
-                              )}
-                              <span className="truncate font-medium flex-1">
-                                {msg.attachment.name}
-                              </span>
-                              <span className="opacity-75 tabular-nums shrink-0">
-                                {msg.attachment.size}
-                              </span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      <span className="text-[11px] text-[#8E849D] mt-1 tabular-nums">
-                        {msg.timestamp}
-                      </span>
+                {activePeer.messages.length === 0 ? (
+                  <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center px-6">
+                    <div className="w-12 h-12 rounded-2xl bg-[#F4EEF8] text-[#7A186D] flex items-center justify-center mb-3">
+                      <MessageCircle className="w-5 h-5" />
                     </div>
-                  );
-                })}
+                    <p className="text-sm font-semibold text-[#1E1B24]">
+                      Connected with {activePeer.fullName}
+                    </p>
+                    <p className="text-xs text-[#787086] mt-1 max-w-xs leading-relaxed">
+                      Send a message to{' '}
+                      <span className="font-mono text-[#8C1D7D]">{activePeer.username}</span>, share
+                      PDF lecture notes or images (up to 50MB), or start a voice or video study
+                      call.
+                    </p>
+                  </div>
+                ) : (
+                  activePeer.messages.map((msg) => {
+                    const isMe =
+                      (isSupabaseAuthenticated &&
+                        currentUser.id &&
+                        msg.senderId === currentUser.id) ||
+                      msg.senderUsername.toLowerCase() === currentUser.username.toLowerCase() ||
+                      (!isSupabaseAuthenticated && msg.senderUsername === '@maya_lin');
+
+                    const safeAttachmentUrl = isSafeHttpOrBlobUrl(msg.attachment?.url)
+                      ? msg.attachment?.url
+                      : undefined;
+                    const safePreviewUrl = isSafeHttpOrBlobUrl(msg.attachment?.previewUrl)
+                      ? msg.attachment?.previewUrl
+                      : undefined;
+
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
+                      >
+                        <div
+                          className={`max-w-md rounded-2xl px-4 py-3 text-sm space-y-2.5 ${
+                            isMe
+                              ? 'bg-[#8C1D7D] text-white'
+                              : 'bg-white border border-[#E9D8EE] text-[#1E1B24]'
+                          }`}
+                        >
+                          {msg.text && <p className="leading-relaxed whitespace-pre-wrap">{msg.text}</p>}
+
+                          {msg.attachment && (
+                            <div
+                              className={`rounded-xl overflow-hidden border ${
+                                isMe
+                                  ? 'border-white/20 bg-white/10'
+                                  : 'border-[#E9D8EE] bg-[#FAF7FC]'
+                              }`}
+                            >
+                              {msg.attachment.fileType === 'image' && safePreviewUrl ? (
+                                <a
+                                  href={safeAttachmentUrl || safePreviewUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="block"
+                                >
+                                  <img
+                                    src={safePreviewUrl}
+                                    alt={msg.attachment.name}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full max-h-56 object-cover"
+                                  />
+                                </a>
+                              ) : null}
+                              <div className="px-3 py-2 flex items-center gap-2.5 text-xs">
+                                {msg.attachment.fileType === 'image' ? (
+                                  <ImageIcon className="w-4 h-4 shrink-0" />
+                                ) : (
+                                  <FileText className="w-4 h-4 shrink-0" />
+                                )}
+                                <span className="truncate font-medium flex-1">
+                                  {msg.attachment.name}
+                                </span>
+                                <span className="opacity-75 tabular-nums shrink-0">
+                                  {msg.attachment.size}
+                                </span>
+                                {safeAttachmentUrl && (
+                                  <a
+                                    href={safeAttachmentUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    download={msg.attachment.name}
+                                    aria-label={`Download ${msg.attachment.name}`}
+                                    className={`p-1 rounded-md transition-colors ${
+                                      isMe ? 'hover:bg-white/20' : 'hover:bg-[#E9D8EE]/60'
+                                    }`}
+                                  >
+                                    <Download className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-[#8E849D] mt-1 tabular-nums">
+                          {msg.timestamp}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
                 <div ref={messagesEndRef} />
               </div>
 
               {/* Composer */}
               <div className="p-4 border-t border-[#E9D8EE] bg-white space-y-2.5">
-                {pendingAttachment && (
+                {chatNotice && (
+                  <div
+                    role="alert"
+                    className="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center justify-between gap-2"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      {chatNotice}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Dismiss notice"
+                      onClick={() => setChatNotice(null)}
+                      className="p-0.5 hover:bg-red-100 rounded"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {uploadingFile && (
+                  <div className="px-3 py-2 rounded-xl bg-[#F4EEF8] border border-[#E9D8EE] flex items-center gap-2 text-xs text-[#7A186D]">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span>Uploading attachment to secure storage...</span>
+                  </div>
+                )}
+
+                {pendingAttachment && !uploadingFile && (
                   <div className="px-3 py-2 rounded-xl bg-[#F4EEF8] border border-[#E9D8EE] flex items-center justify-between gap-3 text-xs text-[#7A186D]">
                     <div className="flex items-center gap-2 min-w-0">
                       {pendingAttachment.fileType === 'image' ? (
@@ -378,27 +730,30 @@ export function ChatHubView({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".pdf,image/*"
+                    accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,application/pdf,image/png,image/jpeg,image/gif,image/webp,text/plain"
                     onChange={handleFileChange}
                     className="hidden"
                   />
                   <button
                     type="button"
-                    aria-label="Attach PDF or image"
-                    title="Attach PDF or image"
+                    disabled={uploadingFile}
+                    aria-label="Attach PDF, image, or text file (up to 50MB)"
+                    title="Attach file (PDF, PNG, JPG, GIF, WEBP, TXT — up to 50MB)"
                     onClick={() => fileInputRef.current?.click()}
-                    className="p-2.5 text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl hover:bg-[#F4EEF8] transition-colors shrink-0"
+                    className="p-2.5 text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl hover:bg-[#F4EEF8] disabled:opacity-50 transition-colors shrink-0"
                   >
                     <Paperclip className="w-4 h-4" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={attachSamplePdf}
-                    className="hidden sm:inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl hover:bg-[#F4EEF8] transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <FileText className="w-3.5 h-3.5 text-[#8C1D7D]" />
-                    Sample PDF
-                  </button>
+                  {!isSupabaseAuthenticated && (
+                    <button
+                      type="button"
+                      onClick={attachSamplePdf}
+                      className="hidden sm:inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl hover:bg-[#F4EEF8] transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-[#8C1D7D]" />
+                      Sample PDF
+                    </button>
+                  )}
                   <input
                     type="text"
                     value={draft}
@@ -408,130 +763,200 @@ export function ChatHubView({
                   />
                   <button
                     type="submit"
-                    disabled={!draft.trim() && !pendingAttachment}
+                    disabled={
+                      uploadingFile || sendingMessage || (!draft.trim() && !pendingAttachment)
+                    }
                     className="px-4 py-2.5 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
-                    <Send className="w-4 h-4" />
+                    {sendingMessage ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4" />
+                    )}
                     Send
                   </button>
                 </form>
               </div>
             </>
-          ) : null}
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-[#FAF7FC]/60">
+              <div className="w-12 h-12 rounded-2xl bg-[#F4EEF8] text-[#7A186D] flex items-center justify-center mb-3">
+                <UserPlus className="w-5 h-5" />
+              </div>
+              <h2 className="font-display text-base font-semibold text-[#1E1B24]">
+                Start your first classmate conversation
+              </h2>
+              <p className="text-xs text-[#787086] mt-1 max-w-sm leading-relaxed">
+                Click the <span className="font-semibold text-[#7A186D]">+</span> button in the
+                contacts sidebar to look up a classmate by their Special Username (@username) and
+                begin messaging or calling.
+              </p>
+              <button
+                type="button"
+                onClick={() => openAddPeerModal()}
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-medium text-white bg-[#7A186D] hover:bg-[#641259] rounded-xl transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                Add Classmate by @username
+              </button>
+            </div>
+          )}
         </section>
       </div>
 
-      {/* Audio / Video Call Modal */}
-      {callModal && (
+      {/* Add Peer by @username Modal */}
+      {addModalOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`${callModal.type === 'video' ? 'Video' : 'Audio'} call with ${callModal.peer.fullName}`}
-          className="fixed inset-0 z-50 bg-[#1E1B24]/75 backdrop-blur-xs flex items-center justify-center p-4"
+          aria-labelledby="add-peer-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !lookingUpPeer) {
+              setAddModalOpen(false);
+              setAddError(null);
+            }
+          }}
+          className="fixed inset-0 z-50 bg-[#1E1B24]/55 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="bg-[#1E1B24] border border-[#3A2F47] rounded-2xl max-w-2xl w-full overflow-hidden text-white shadow-2xl">
-            <div className="px-6 py-4 border-b border-[#32273D] flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-mono text-[#E0A8D9]">
-                  {callModal.type === 'video' ? 'Video Study Session' : 'Audio Study Call'}
-                </p>
-                <h3 className="font-display text-base font-semibold mt-0.5">
-                  {callModal.peer.fullName}{' '}
-                  <span className="font-mono text-xs text-slate-400 ml-1">
-                    {callModal.peer.username}
-                  </span>
-                </h3>
+          <div className="bg-white border border-[#E9D8EE] rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
+            <div className="px-5 py-4 border-b border-[#F1E6F5] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#F4EEF8] text-[#7A186D] flex items-center justify-center shrink-0">
+                  <UserPlus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3
+                    id="add-peer-modal-title"
+                    className="font-display text-base font-semibold text-[#1E1B24]"
+                  >
+                    Add Peer by @username
+                  </h3>
+                  <p className="text-xs text-[#787086]">
+                    Enter a classmate&apos;s Special Username to start messaging or calling.
+                  </p>
+                </div>
               </div>
-              <span className="font-mono text-sm text-slate-300 tabular-nums">
-                {formatTimer(callSeconds)}
-              </span>
-            </div>
-
-            {/* Call Stage */}
-            <div className="p-8 min-h-[300px] flex flex-col items-center justify-center relative bg-gradient-to-b from-[#241D2C] to-[#17131D]">
-              {callModal.type === 'video' && !cameraOff ? (
-                <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="rounded-xl bg-[#2D2437] border border-[#3E314C] p-6 flex flex-col items-center justify-center min-h-[210px]">
-                    <Avatar src={callModal.peer.avatar} name={callModal.peer.fullName} size="xl" />
-                    <p className="text-sm font-medium mt-3">{callModal.peer.fullName}</p>
-                    <p className="text-xs text-slate-300 mt-0.5">Connected · HD Video</p>
-                  </div>
-                  <div className="rounded-xl bg-[#282032] border border-[#3E314C] p-6 flex flex-col items-center justify-center min-h-[210px]">
-                    <Avatar src={currentUser.avatar} name={currentUser.fullName} size="xl" />
-                    <p className="text-sm font-medium mt-3">You ({currentUser.username})</p>
-                    <p className="text-xs text-slate-300 mt-0.5">
-                      {screenSharing ? 'Sharing Study Screen' : 'Camera Active'}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center text-center">
-                  <Avatar src={callModal.peer.avatar} name={callModal.peer.fullName} size="xl" />
-                  <p className="font-display text-xl font-semibold mt-4">
-                    {callModal.peer.fullName}
-                  </p>
-                  <p className="text-sm text-slate-300 mt-1">
-                    {callModal.type === 'video' && cameraOff
-                      ? 'Camera paused · Audio connected'
-                      : 'Audio study call connected'}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Call Controls */}
-            <div className="px-6 py-5 bg-[#17131D] border-t border-[#32273D] flex items-center justify-center gap-3">
               <button
                 type="button"
-                onClick={() => setMuted((prev) => !prev)}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                  muted
-                    ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
-                    : 'bg-[#2D2437] hover:bg-[#3A2F47] text-white'
-                }`}
+                aria-label="Close add contact modal"
+                disabled={lookingUpPeer}
+                onClick={() => {
+                  setAddModalOpen(false);
+                  setAddError(null);
+                }}
+                className="p-1.5 text-[#787086] hover:text-[#1E1B24] hover:bg-[#FAF7FC] rounded-lg transition-colors"
               >
-                {muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                {muted ? 'Unmute' : 'Mute'}
-              </button>
-
-              {callModal.type === 'video' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setCameraOff((prev) => !prev)}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                      cameraOff
-                        ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
-                        : 'bg-[#2D2437] hover:bg-[#3A2F47] text-white'
-                    }`}
-                  >
-                    {cameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
-                    {cameraOff ? 'Camera Off' : 'Camera On'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setScreenSharing((prev) => !prev)}
-                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                      screenSharing
-                        ? 'bg-[#8C1D7D] text-white'
-                        : 'bg-[#2D2437] hover:bg-[#3A2F47] text-white'
-                    }`}
-                  >
-                    <MonitorUp className="w-4 h-4" />
-                    {screenSharing ? 'Stop Share' : 'Share Notes'}
-                  </button>
-                </>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setCallModal(null)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors"
-              >
-                <PhoneOff className="w-4 h-4" />
-                End Call
+                <X className="w-4 h-4" />
               </button>
             </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleAddPeerSubmit(newUsernameInput);
+              }}
+              className="p-5 space-y-4"
+            >
+              <div>
+                <label
+                  htmlFor="add-peer-username-input"
+                  className="block text-xs font-medium text-[#1E1B24] mb-1.5"
+                >
+                  Student Special Username
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono text-[#8C1D7D] select-none">
+                    @
+                  </span>
+                  <input
+                    ref={addInputRef}
+                    id="add-peer-username-input"
+                    type="text"
+                    disabled={lookingUpPeer}
+                    value={newUsernameInput.replace(/^@+/, '')}
+                    onChange={(e) => {
+                      setNewUsernameInput(e.target.value);
+                      if (addError) setAddError(null);
+                    }}
+                    placeholder="zara_khan"
+                    autoComplete="off"
+                    className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono text-[#1E1B24] placeholder:text-[#8E849D] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl focus:bg-white focus:border-[#7A186D] focus:outline-none disabled:opacity-60"
+                  />
+                </div>
+                {addError && (
+                  <p className="mt-2 text-xs text-red-600 flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{addError}</span>
+                  </p>
+                )}
+              </div>
+
+              {unaddedCampusSuggestions.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-[#8E849D]">
+                    Campus Directory Suggestions
+                  </p>
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                    {unaddedCampusSuggestions.map((entry) => (
+                      <button
+                        key={entry.username}
+                        type="button"
+                        onClick={() => void handleAddPeerSubmit(entry.username)}
+                        className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-[#F1E6F5] bg-[#FAF7FC] hover:bg-[#F4EEF8] hover:border-[#E9D8EE] text-left transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Avatar src={entry.avatar} name={entry.fullName} size="sm" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#1E1B24] truncate">
+                              {entry.fullName}
+                            </p>
+                            <p className="text-[11px] font-mono text-[#8C1D7D] truncate">
+                              {entry.username}{' '}
+                              <span className="font-sans text-[#787086]">· {entry.major}</span>
+                            </p>
+                          </div>
+                        </div>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#7A186D] text-white text-[11px] font-medium shrink-0">
+                          <Plus className="w-3 h-3" />
+                          Add
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F1E6F5]">
+                <button
+                  type="button"
+                  disabled={lookingUpPeer}
+                  onClick={() => {
+                    setAddModalOpen(false);
+                    setAddError(null);
+                  }}
+                  className="px-4 py-2 text-xs font-medium text-[#524B5E] border border-[#E9D8EE] rounded-xl hover:bg-[#FAF7FC] transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={lookingUpPeer}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#7A186D] hover:bg-[#641259] disabled:opacity-60 rounded-xl transition-colors"
+                >
+                  {lookingUpPeer ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Searching...
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-3.5 h-3.5" />
+                      Add & Start Chat
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

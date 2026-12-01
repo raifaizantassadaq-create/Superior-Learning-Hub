@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Award, CheckCircle2, CreditCard, Lock, Mail, Star } from 'lucide-react';
+import { Award, CheckCircle2, Lock, Mail, Star } from 'lucide-react';
 import type { BadgeItem, FeedbackSubmission, StudentProfile } from '../types';
 import { Avatar } from './Avatar';
 
@@ -7,7 +7,6 @@ interface ProfileViewProps {
   profile: StudentProfile;
   badges: BadgeItem[];
   onUpdateProfile: (patch: Partial<StudentProfile>) => void;
-  onOpenProModal: () => void;
   onSubmitFeedback: (
     item: Omit<FeedbackSubmission, 'id' | 'createdAt' | 'status' | 'senderName' | 'senderUsername'>
   ) => void;
@@ -17,7 +16,6 @@ export function ProfileView({
   profile,
   badges,
   onUpdateProfile,
-  onOpenProModal,
   onSubmitFeedback,
 }: ProfileViewProps) {
   const [subTab, setSubTab] = useState<'profile' | 'feedback'>('profile');
@@ -59,11 +57,11 @@ export function ProfileView({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#1E1B24] tracking-tight">
-            Student Profile, Badges & Pro
+            Student Profile & Badges
           </h1>
           <p className="text-sm text-[#787086] mt-1">
-            Customize your academic @username portfolio, track achievement milestones, or manage
-            your Superior Pro plan.
+            Customize your academic @username portfolio, track achievement milestones, and share
+            platform feedback.
           </p>
         </div>
 
@@ -157,26 +155,34 @@ export function ProfileView({
               </div>
             </div>
 
-            <div className="lg:w-72 border-t lg:border-t-0 lg:border-l border-[#F1E6F5] pt-5 lg:pt-0 lg:pl-6 flex flex-col justify-between gap-4 shrink-0">
-              <div>
-                <p className="text-xs text-[#787086]">Current Membership</p>
-                <p className="font-display text-lg font-semibold text-[#1E1B24] mt-0.5">
-                  {profile.plan}
-                </p>
-                <p className="text-xs text-[#787086] mt-1 leading-relaxed">
-                  {profile.plan === 'Superior Pro'
-                    ? 'Unlimited Gemini tutoring, extended exam quizzes, and HD group video calls unlocked.'
-                    : 'Upgrade for unlimited Gemini study tutoring, extended quiz decks, and 50 GB PDF sharing.'}
-                </p>
+            <div className="lg:w-72 border-t lg:border-t-0 lg:border-l border-[#F1E6F5] pt-5 lg:pt-0 lg:pl-6 flex flex-col justify-between gap-3 shrink-0">
+              <p className="text-xs font-medium text-[#787086]">Academic Snapshot</p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="p-3 rounded-xl bg-[#FAF7FC] border border-[#E9D8EE]/80">
+                  <p className="text-[11px] text-[#787086]">Study Streak</p>
+                  <p className="font-display text-base font-semibold text-[#1E1B24] mt-0.5 tabular-nums">
+                    {profile.streakDays} days
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#FAF7FC] border border-[#E9D8EE]/80">
+                  <p className="text-[11px] text-[#787086]">Weekly Study</p>
+                  <p className="font-display text-base font-semibold text-[#1E1B24] mt-0.5 tabular-nums">
+                    {profile.studyHoursWeek} hrs
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#FAF7FC] border border-[#E9D8EE]/80">
+                  <p className="text-[11px] text-[#787086]">Quizzes Done</p>
+                  <p className="font-display text-base font-semibold text-[#1E1B24] mt-0.5 tabular-nums">
+                    {profile.quizzesCompleted}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#FAF7FC] border border-[#E9D8EE]/80">
+                  <p className="text-[11px] text-[#787086]">Badges</p>
+                  <p className="font-display text-base font-semibold text-[#8C1D7D] mt-0.5 tabular-nums">
+                    {earnedCount}/{badges.length}
+                  </p>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={onOpenProModal}
-                className="w-full py-2.5 px-4 bg-[#8C1D7D] hover:bg-[#7A186D] text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
-              >
-                <CreditCard className="w-4 h-4" />
-                {profile.plan === 'Superior Pro' ? 'Manage Pro Plan' : 'Upgrade to Pro'}
-              </button>
             </div>
           </section>
 

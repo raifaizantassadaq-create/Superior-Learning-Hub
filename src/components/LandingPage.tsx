@@ -486,7 +486,7 @@ export function LandingPage({
                 </div>
               </motion.div>
 
-              {/* Bento Card 4: Student Dashboard, Admin & Pro Access (7 cols) */}
+              {/* Bento Card 4: Student Dashboard & Admin Tools (7 cols) */}
               <motion.div
                 initial={{ opacity: 0, y: 14 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -500,12 +500,11 @@ export function LandingPage({
                   </div>
                   <div>
                     <h3 className="font-display text-xl font-semibold text-[#1E1B24]">
-                      Student Dashboard, Admin & Pro Access
+                      Student Dashboard & Admin Tools
                     </h3>
                     <p className="text-sm sm:text-base text-[#524B5E] mt-2 leading-relaxed max-w-xl">
                       Manage lecture folders, daily study planners, community book exchange, campus
-                      Lost & Found, executive admin controls, and Superior Pro membership from one
-                      calm workspace.
+                      Lost & Found, and campus moderation controls from one calm workspace.
                     </p>
                   </div>
 
@@ -519,8 +518,8 @@ export function LandingPage({
                       <p className="text-[#787086] mt-0.5">Q&A, Exchange & Lost/Found</p>
                     </div>
                     <div className="p-3.5 rounded-xl bg-[#FAF7FC] border border-[#E9D8EE]/80">
-                      <p className="font-semibold text-[#1E1B24]">Admin & Pro</p>
-                      <p className="text-[#787086] mt-0.5">Moderation & Pro upgrades</p>
+                      <p className="font-semibold text-[#1E1B24]">Admin Management</p>
+                      <p className="text-[#787086] mt-0.5">Moderation & campus oversight</p>
                     </div>
                   </div>
                 </div>
@@ -557,8 +556,8 @@ export function LandingPage({
                   Claim your @username and start organizing your semester.
                 </h2>
                 <p className="text-sm sm:text-base text-[#524B5E] mt-2 leading-relaxed">
-                  Free for students across all university departments. Upgrade to Superior Pro
-                  anytime for extended AI tutoring and study rooms.
+                  Free for students across all university departments—organize notes, study with
+                  the AI tutor, and collaborate with classmates in one place.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3 shrink-0">

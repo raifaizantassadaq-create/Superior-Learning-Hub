@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -7,19 +7,27 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Loader2,
   Lock,
   Mail,
   User,
   XCircle,
 } from 'lucide-react';
 import { ASSETS, TAKEN_USERNAMES } from '../data/mockData';
+import { formatSupabaseAuthError, isSupabaseConfigured } from '../lib/supabaseClient';
+import {
+  checkUsernameAvailability,
+  normalizeHandleBody,
+  signInStudent,
+  signUpStudent,
+} from '../services/supabaseService';
 import type { StudentProfile } from '../types';
 import { BrandEmblem, BrandLogo } from './BrandLogo';
 
 interface AuthViewProps {
   initialMode?: 'login' | 'signup';
   currentUser: StudentProfile;
-  onCompleteAuth: (updated: Partial<StudentProfile>) => void;
+  onCompleteAuth: (updated: Partial<StudentProfile>, isSupabaseAuth?: boolean) => void;
   onLaunchDemo: () => void;
   onReturnToLanding: () => void;
 }
@@ -39,41 +47,94 @@ export function AuthView({
   const [rawUsername, setRawUsername] = useState('hamza_cs');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const normalizedHandle = rawUsername
-    .trim()
-    .toLowerCase()
-    .replace(/^@+/, '')
-    .replace(/\s+/g, '_');
+  const normalizedHandle = normalizeHandleBody(rawUsername);
 
-  const usernameStatus = useMemo(() => {
+  const [usernameStatus, setUsernameStatus] = useState<{
+    state: 'empty' | 'invalid' | 'checking' | 'taken' | 'available';
+    label: string;
+  }>({ state: 'available', label: 'Available ✓' });
+
+  useEffect(() => {
+    if (mode !== 'signup') return;
+
     if (!normalizedHandle) {
-      return { state: 'empty' as const, label: 'Enter a unique handle' };
+      setUsernameStatus({ state: 'empty', label: 'Enter a unique handle' });
+      return;
     }
     if (normalizedHandle.length < 3) {
-      return { state: 'invalid' as const, label: 'Minimum 3 characters' };
+      setUsernameStatus({ state: 'invalid', label: 'Minimum 3 characters' });
+      return;
     }
-    if (!/^[a-z0-9_]+$/.test(normalizedHandle)) {
-      return { state: 'invalid' as const, label: 'Use letters, numbers, or _' };
+    if (!/^[a-z0-9_]{3,24}$/.test(normalizedHandle)) {
+      setUsernameStatus({ state: 'invalid', label: 'Use 3–24 letters, numbers, or _' });
+      return;
     }
-    if (TAKEN_USERNAMES.includes(normalizedHandle)) {
-      return { state: 'taken' as const, label: 'Already taken' };
-    }
-    return { state: 'available' as const, label: 'Available ✓' };
-  }, [normalizedHandle]);
 
-  const handleSubmit = (e: FormEvent) => {
+    if (!isSupabaseConfigured) {
+      if (TAKEN_USERNAMES.includes(normalizedHandle)) {
+        setUsernameStatus({ state: 'taken', label: 'Already taken' });
+      } else {
+        setUsernameStatus({ state: 'available', label: 'Available ✓' });
+      }
+      return;
+    }
+
+    let cancelled = false;
+    setUsernameStatus({ state: 'checking', label: 'Checking...' });
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await checkUsernameAvailability(normalizedHandle);
+        if (cancelled) return;
+        if (result.available) {
+          setUsernameStatus({ state: 'available', label: 'Available ✓' });
+        } else {
+          setUsernameStatus({ state: 'taken', label: 'Already taken' });
+        }
+      } catch {
+        if (!cancelled) {
+          setUsernameStatus({ state: 'available', label: 'Available ✓' });
+        }
+      }
+    }, 320);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [normalizedHandle, mode]);
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setInfoMsg(null);
 
     if (mode === 'login') {
       if (!email.trim() || !password.trim()) {
         setErrorMsg('Please enter your university email and password.');
         return;
       }
-      onCompleteAuth({
-        email: email.trim(),
-      });
+
+      if (!isSupabaseConfigured) {
+        onCompleteAuth({ email: email.trim() }, false);
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        const { profile } = await signInStudent({
+          email: email.trim(),
+          password,
+        });
+        onCompleteAuth(profile, true);
+      } catch (err) {
+        setErrorMsg(formatSupabaseAuthError(err, 'Unable to sign in right now.'));
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -98,13 +159,45 @@ export function AuthView({
       return;
     }
 
-    onCompleteAuth({
-      fullName: fullName.trim(),
-      university: university.trim(),
-      major: university.trim(),
-      email: email.trim(),
-      username: `@${normalizedHandle}`,
-    });
+    if (!isSupabaseConfigured) {
+      onCompleteAuth(
+        {
+          fullName: fullName.trim(),
+          university: university.trim(),
+          major: university.trim(),
+          email: email.trim(),
+          username: `@${normalizedHandle}`,
+        },
+        false
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { profile, needsEmailConfirmation } = await signUpStudent({
+        email: email.trim(),
+        password,
+        fullName: fullName.trim(),
+        university: university.trim(),
+        username: `@${normalizedHandle}`,
+      });
+
+      if (needsEmailConfirmation) {
+        setInfoMsg(
+          `Account created for ${profile.username}! Please check your email inbox to confirm your address, then sign in.`
+        );
+        setMode('login');
+        setPassword('');
+        return;
+      }
+
+      onCompleteAuth(profile, true);
+    } catch (err) {
+      setErrorMsg(formatSupabaseAuthError(err, 'Registration failed. Please try again.'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -240,6 +333,16 @@ export function AuthView({
               </div>
             )}
 
+            {infoMsg && (
+              <div
+                role="status"
+                className="mb-5 px-4 py-3 rounded-xl border border-emerald-200 bg-emerald-50 text-sm text-emerald-800 flex items-center gap-2.5"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{infoMsg}</span>
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === 'signup' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -294,6 +397,12 @@ export function AuthView({
                     >
                       Special Username (Required)
                     </label>
+                    {usernameStatus.state === 'checking' && (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[#8C1D7D] whitespace-nowrap">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        {usernameStatus.label}
+                      </span>
+                    )}
                     {usernameStatus.state === 'available' && (
                       <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 whitespace-nowrap">
                         <CheckCircle2 className="w-3.5 h-3.5" />
@@ -386,12 +495,24 @@ export function AuthView({
 
               <button
                 type="submit"
-                className="w-full mt-2 py-2.5 px-4 bg-[#8C1D7D] hover:bg-[#7A186D] text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center justify-center gap-2"
+                disabled={submitting}
+                className="w-full mt-2 py-2.5 px-4 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-60 text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center justify-center gap-2"
               >
-                <span>
-                  {mode === 'signup' ? 'Create Account & Enter Dashboard' : 'Sign In to Dashboard'}
-                </span>
-                <ArrowRight className="w-4 h-4" />
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{mode === 'signup' ? 'Creating Account...' : 'Signing In...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      {mode === 'signup'
+                        ? 'Create Account & Enter Dashboard'
+                        : 'Sign In to Dashboard'}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
               </button>
             </form>
           </div>

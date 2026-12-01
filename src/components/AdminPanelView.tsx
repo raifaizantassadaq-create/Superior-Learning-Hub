@@ -16,6 +16,8 @@ import type {
 } from '../types';
 
 interface AdminPanelViewProps {
+  isSupabaseAuthenticated?: boolean;
+  isAdmin?: boolean;
   adminUsers: AdminUserRecord[];
   flaggedPosts: CommunityPost[];
   lostFoundItems: LostFoundItem[];
@@ -37,6 +39,8 @@ const USAGE_METRICS = [
 ];
 
 export function AdminPanelView({
+  isSupabaseAuthenticated = false,
+  isAdmin = false,
   adminUsers,
   flaggedPosts,
   lostFoundItems,
@@ -47,6 +51,36 @@ export function AdminPanelView({
   onToggleFeedbackStatus,
 }: AdminPanelViewProps) {
   const [section, setSection] = useState<'users' | 'moderation' | 'lost-found' | 'inbox'>('users');
+
+  if (isSupabaseAuthenticated && !isAdmin) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#1E1B24] tracking-tight">
+            Admin Management Panel
+          </h1>
+          <p className="text-sm text-[#787086] mt-1">
+            Campus moderation and user oversight tools are restricted to administrator accounts.
+          </p>
+        </div>
+
+        <div className="bg-white border border-[#E9D8EE] rounded-2xl p-8 text-center max-w-lg mx-auto space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-[#F4EEF8] text-[#8C1D7D] flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <h2 className="font-display text-lg font-semibold text-[#1E1B24]">
+            Admin Role Required
+          </h2>
+          <p className="text-sm text-[#524B5E] leading-relaxed">
+            Your signed-in account has the <span className="font-mono text-[#8C1D7D]">student</span>{' '}
+            role. Update your record in <span className="font-mono text-[#1E1B24]">public.profiles</span>{' '}
+            to <span className="font-mono text-[#8C1D7D]">role = &apos;admin&apos;</span> to manage
+            campus accounts, moderation flags, and feedback tickets.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const activeUsersCount = adminUsers.filter((u) => u.status === 'Active').length;
   const openFeedbackCount = feedbackList.filter((f) => f.status === 'Open').length;

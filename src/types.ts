@@ -11,6 +11,7 @@ export type NavTab =
   | 'admin';
 
 export interface StudentProfile {
+  id?: string;
   fullName: string;
   username: string;
   university: string;
@@ -19,6 +20,7 @@ export interface StudentProfile {
   year: string;
   bio: string;
   avatar: string;
+  role?: 'student' | 'admin';
   plan: 'Free Student' | 'Superior Pro';
   studyHoursWeek: number;
   quizzesCompleted: number;
@@ -101,16 +103,21 @@ export interface QuizDeck {
 export interface ChatAttachment {
   id: string;
   name: string;
-  fileType: 'pdf' | 'image';
+  fileType: 'pdf' | 'image' | 'text' | 'file';
+  mimeType?: string;
   size: string;
+  url?: string;
   previewUrl?: string;
 }
 
 export interface ChatMessage {
   id: string;
+  senderId?: string;
+  receiverId?: string;
   senderUsername: string;
   text: string;
   timestamp: string;
+  createdAt?: string;
   attachment?: ChatAttachment;
 }
 
@@ -124,6 +131,24 @@ export interface PeerContact {
   status: 'Online' | 'In Study Session' | 'Offline';
   unreadCount: number;
   messages: ChatMessage[];
+}
+
+export type CallSignalType =
+  | 'ringing'
+  | 'offer'
+  | 'answer'
+  | 'ice-candidate'
+  | 'reject'
+  | 'end';
+
+export interface CallSignalRecord {
+  id?: string;
+  caller_id: string;
+  callee_id: string;
+  call_type: 'audio' | 'video';
+  signal_type: CallSignalType;
+  payload: Record<string, unknown> | null;
+  created_at?: string;
 }
 
 export interface CommunityReply {

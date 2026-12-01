@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Award,
@@ -8,7 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
-  CreditCard,
   GraduationCap,
   Home,
   LayoutDashboard,
@@ -29,15 +28,41 @@ import { AIAssistantView } from './components/AIAssistantView';
 import { AuthView } from './components/AuthView';
 import { Avatar } from './components/Avatar';
 import { BrandEmblem, BrandLogo } from './components/BrandLogo';
+import { CallModal } from './components/CallModal';
 import { ChatHubView } from './components/ChatHubView';
 import { CommunityView } from './components/CommunityView';
 import { LandingPage } from './components/LandingPage';
 import { OpportunitiesView } from './components/OpportunitiesView';
 import { OverviewView } from './components/OverviewView';
 import { ProfileView } from './components/ProfileView';
-import { ProUpgradeModal } from './components/ProUpgradeModal';
 import { QuizCornerView } from './components/QuizCornerView';
 import { StudyPlannerView } from './components/StudyPlannerView';
+import { useWebRTCCall } from './hooks/useWebRTCCall';
+import { supabase } from './lib/supabaseClient';
+import {
+  createCommunityPostInSupabase,
+  createFeedbackInSupabase,
+  createLostFoundInSupabase,
+  deleteCommunityPostInSupabase,
+  fetchAdminUsersFromSupabase,
+  fetchCommunityPostsFromSupabase,
+  fetchFeedbackFromSupabase,
+  fetchLostFoundFromSupabase,
+  fetchProfileByUserId,
+  fetchProfilePeerById,
+  isValidUuid,
+  loadAddedContactsAndHistory,
+  mapRawMessageRow,
+  persistAddedContact,
+  sendMessageToSupabase,
+  signOutStudent,
+  subscribeToUserMessages,
+  updateAdminUserStatusInSupabase,
+  updateCommunityPostInSupabase,
+  updateFeedbackStatusInSupabase,
+  updateLostFoundStatusInSupabase,
+  updateProfileInSupabase,
+} from './services/supabaseService';
 import {
   INITIAL_ACTIVITY,
   INITIAL_ADMIN_USERS,
@@ -113,7 +138,7 @@ const SIDEBAR_GROUPS: NavGroup[] = [
   {
     category: 'Account & Admin',
     items: [
-      { id: 'profile', label: 'Profile, Badges & Pro', icon: Award },
+      { id: 'profile', label: 'Profile & Badges', icon: Award },
       { id: 'admin', label: 'Admin Management', icon: ShieldCheck },
     ],
   },
@@ -132,13 +157,13 @@ export default function App() {
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [showProModal, setShowProModal] = useState(false);
 
   // Cross-module focus targets
   const [focusedChatUsername, setFocusedChatUsername] = useState<string | null>(null);
   const [focusedNoteId, setFocusedNoteId] = useState<string | null>(null);
 
   // Domain State
+  const [isSupabaseAuthenticated, setIsSupabaseAuthenticated] = useState(false);
   const [profile, setProfile] = useState<StudentProfile>(INITIAL_PROFILE);
   const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
   const [activities, setActivities] = useState<ActivityEvent[]>(INITIAL_ACTIVITY);
@@ -153,6 +178,136 @@ export default function App() {
   const [badges, setBadges] = useState<BadgeItem[]>(INITIAL_BADGES);
   const [feedbackList, setFeedbackList] = useState<FeedbackSubmission[]>(INITIAL_FEEDBACK);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>(INITIAL_ADMIN_USERS);
+
+  const activeTabRef = useRef<NavTab>(activeTab);
+  activeTabRef.current = activeTab;
+  const peersRef = useRef<PeerContact[]>(peers);
+  peersRef.current = peers;
+
+  // Live WebRTC audio/video calling (works globally across dashboard tabs)
+  const webRTCCall = useWebRTCCall({
+    currentUser: profile,
+    isSupabaseAuthenticated,
+    peers,
+  });
+
+  // Hydrate authenticated user workspace from Supabase
+  const hydrateSupabaseWorkspace = useCallback(async (user: import('@supabase/supabase-js').User) => {
+    const studentProfile = await fetchProfileByUserId(user);
+    setProfile(studentProfile);
+    setIsSupabaseAuthenticated(true);
+    setViewMode('dashboard');
+
+    const [loadedPeers, dbPosts, dbLostFound, dbFeedback, dbAdminUsers] = await Promise.all([
+      loadAddedContactsAndHistory(user.id, studentProfile.username),
+      fetchCommunityPostsFromSupabase(),
+      fetchLostFoundFromSupabase(),
+      fetchFeedbackFromSupabase(),
+      fetchAdminUsersFromSupabase(),
+    ]);
+
+    setPeers(loadedPeers);
+    if (dbPosts) setPosts(dbPosts);
+    if (dbLostFound) setLostFoundItems(dbLostFound);
+    if (dbFeedback) setFeedbackList(dbFeedback);
+    if (dbAdminUsers) setAdminUsers(dbAdminUsers);
+  }, []);
+
+  // Listen to Supabase Auth session & onAuthStateChange
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      if (data.session?.user) {
+        void hydrateSupabaseWorkspace(data.session.user);
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === 'SIGNED_IN' && session?.user) {
+        void hydrateSupabaseWorkspace(session.user);
+      } else if (event === 'SIGNED_OUT') {
+        setIsSupabaseAuthenticated(false);
+        setProfile(INITIAL_PROFILE);
+        setPeers(INITIAL_PEERS);
+        setPosts(INITIAL_POSTS);
+        setLostFoundItems(INITIAL_LOST_FOUND);
+        setFeedbackList(INITIAL_FEEDBACK);
+        setAdminUsers(INITIAL_ADMIN_USERS);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [hydrateSupabaseWorkspace]);
+
+  // Subscribe to Supabase Realtime INSERT events on public.messages
+  useEffect(() => {
+    if (!isSupabaseAuthenticated || !isValidUuid(profile.id)) return;
+    const currentUserId = profile.id;
+    const currentUsername = profile.username;
+
+    const unsubscribe = subscribeToUserMessages(currentUserId, async (row) => {
+      const isOutgoing = row.sender_id === currentUserId;
+      const peerId = isOutgoing ? row.receiver_id : row.sender_id;
+      if (!peerId || peerId === currentUserId) return;
+
+      const existingPeer = peersRef.current.find((p) => p.id === peerId);
+
+      if (existingPeer) {
+        const mapped = mapRawMessageRow(row, isOutgoing ? currentUsername : existingPeer.username);
+        setPeers((prev) =>
+          prev.map((p) => {
+            if (p.id !== peerId) return p;
+            // Idempotent dedupe by message id
+            if (p.messages.some((m) => m.id === mapped.id)) return p;
+            return {
+              ...p,
+              unreadCount:
+                !isOutgoing && activeTabRef.current !== 'chat' ? p.unreadCount + 1 : p.unreadCount,
+              messages: [...p.messages, mapped],
+            };
+          })
+        );
+        return;
+      }
+
+      // Incoming message from a classmate not yet in local added list: load their profile & add them
+      const fetchedPeer = await fetchProfilePeerById(peerId);
+      if (!fetchedPeer) return;
+      await persistAddedContact(currentUserId, fetchedPeer.id);
+      const mapped = mapRawMessageRow(row, isOutgoing ? currentUsername : fetchedPeer.username);
+
+      setPeers((prev) => {
+        const alreadyAdded = prev.find((p) => p.id === fetchedPeer.id);
+        if (alreadyAdded) {
+          if (alreadyAdded.messages.some((m) => m.id === mapped.id)) return prev;
+          return prev.map((p) =>
+            p.id === fetchedPeer.id ? { ...p, messages: [...p.messages, mapped] } : p
+          );
+        }
+        return [
+          {
+            ...fetchedPeer,
+            unreadCount: !isOutgoing && activeTabRef.current !== 'chat' ? 1 : 0,
+            messages: [mapped],
+          },
+          ...prev,
+        ];
+      });
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [isSupabaseAuthenticated, profile.id, profile.username]);
 
   const unreadNotificationsCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
@@ -291,7 +446,30 @@ export default function App() {
   );
 
   const handleSendMessage = useCallback(
-    (peerId: string, text: string, attachment?: ChatAttachment) => {
+    async (peerId: string, text: string, attachment?: ChatAttachment) => {
+      if (isSupabaseAuthenticated && isValidUuid(profile.id) && isValidUuid(peerId)) {
+        const saved = await sendMessageToSupabase({
+          senderId: profile.id,
+          receiverId: peerId,
+          senderUsername: profile.username,
+          text,
+          attachment,
+        });
+
+        setPeers((prev) =>
+          prev.map((p) => {
+            if (p.id !== peerId) return p;
+            if (p.messages.some((m) => m.id === saved.id)) return p;
+            return {
+              ...p,
+              unreadCount: 0,
+              messages: [...p.messages, saved],
+            };
+          })
+        );
+        return;
+      }
+
       const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       setPeers((prev) =>
         prev.map((p) => {
@@ -313,7 +491,7 @@ export default function App() {
         })
       );
     },
-    [profile.username]
+    [isSupabaseAuthenticated, profile.id, profile.username]
   );
 
   const handleMarkPeerRead = useCallback((peerId: string) => {
@@ -325,10 +503,39 @@ export default function App() {
     setActiveTab('chat');
   }, []);
 
+  const handleAddPeerContact = useCallback(
+    async (peer: PeerContact) => {
+      setPeers((prev) => {
+        const exists = prev.some(
+          (p) => p.id === peer.id || p.username.toLowerCase() === peer.username.toLowerCase()
+        );
+        if (exists) return prev;
+        return [peer, ...prev];
+      });
+
+      if (isSupabaseAuthenticated && isValidUuid(profile.id) && isValidUuid(peer.id)) {
+        await persistAddedContact(profile.id, peer.id);
+        const refreshedPeers = await loadAddedContactsAndHistory(profile.id, profile.username);
+        if (refreshedPeers.length > 0) {
+          setPeers(refreshedPeers);
+        }
+      }
+
+      pushActivity({
+        title: `Added ${peer.username} to contacts`,
+        detail: `${peer.fullName} · ${peer.major}`,
+        category: 'Chat',
+        targetTab: 'chat',
+      });
+    },
+    [isSupabaseAuthenticated, profile.id, profile.username, pushActivity]
+  );
+
   const handleCreatePost = useCallback(
     (title: string, subject: string, body: string) => {
+      const localId = `post-${Date.now()}`;
       const newPost: CommunityPost = {
-        id: `post-${Date.now()}`,
+        id: localId,
         title,
         subject,
         body,
@@ -347,46 +554,65 @@ export default function App() {
         category: 'Community',
         targetTab: 'community',
       });
+
+      if (isSupabaseAuthenticated) {
+        void createCommunityPostInSupabase(newPost, profile.id).then((dbId) => {
+          if (dbId) {
+            setPosts((prev) => prev.map((p) => (p.id === localId ? { ...p, id: dbId } : p)));
+          }
+        });
+      }
     },
-    [profile, pushActivity]
+    [isSupabaseAuthenticated, profile, pushActivity]
   );
 
-  const handleToggleUpvote = useCallback((postId: string) => {
-    setPosts((prev) =>
-      prev.map((p) => {
-        if (p.id !== postId) return p;
-        const nextUpvoted = !p.upvotedByMe;
-        return {
-          ...p,
-          upvotedByMe: nextUpvoted,
-          upvotes: nextUpvoted ? p.upvotes + 1 : Math.max(0, p.upvotes - 1),
-        };
-      })
-    );
-  }, []);
+  const handleToggleUpvote = useCallback(
+    (postId: string) => {
+      setPosts((prev) =>
+        prev.map((p) => {
+          if (p.id !== postId) return p;
+          const nextUpvoted = !p.upvotedByMe;
+          const nextCount = nextUpvoted ? p.upvotes + 1 : Math.max(0, p.upvotes - 1);
+          if (isSupabaseAuthenticated) {
+            void updateCommunityPostInSupabase(postId, { upvotes: nextCount });
+          }
+          return {
+            ...p,
+            upvotedByMe: nextUpvoted,
+            upvotes: nextCount,
+          };
+        })
+      );
+    },
+    [isSupabaseAuthenticated]
+  );
 
   const handleAddReply = useCallback(
     (postId: string, text: string) => {
       setPosts((prev) =>
         prev.map((p) => {
           if (p.id !== postId) return p;
+          const nextReplies = [
+            ...p.replies,
+            {
+              id: `rep-${Date.now()}`,
+              authorName: profile.fullName,
+              authorUsername: profile.username,
+              text,
+              createdAt: 'Just now',
+            },
+          ];
+          if (isSupabaseAuthenticated) {
+            void updateCommunityPostInSupabase(postId, { replies: nextReplies });
+          }
           return {
             ...p,
-            replies: [
-              ...p.replies,
-              {
-                id: `rep-${Date.now()}`,
-                authorName: profile.fullName,
-                authorUsername: profile.username,
-                text,
-                createdAt: 'Just now',
-              },
-            ],
+            replies: nextReplies,
           };
         })
       );
     },
-    [profile]
+    [isSupabaseAuthenticated, profile]
   );
 
   const handleCreateExchangeItem = useCallback(
@@ -426,85 +652,153 @@ export default function App() {
     );
   }, []);
 
-  const handleAddLostFound = useCallback((item: Omit<LostFoundItem, 'id' | 'reportedAt'>) => {
-    setLostFoundItems((prev) => [
-      { ...item, id: `lf-${Date.now()}`, reportedAt: 'Just now' },
-      ...prev,
-    ]);
-  }, []);
+  const handleAddLostFound = useCallback(
+    (item: Omit<LostFoundItem, 'id' | 'reportedAt'>) => {
+      const localId = `lf-${Date.now()}`;
+      setLostFoundItems((prev) => [
+        { ...item, id: localId, reportedAt: 'Just now' },
+        ...prev,
+      ]);
+      if (isSupabaseAuthenticated) {
+        void createLostFoundInSupabase(item, profile.id).then((dbId) => {
+          if (dbId) {
+            setLostFoundItems((prev) => prev.map((i) => (i.id === localId ? { ...i, id: dbId } : i)));
+          }
+        });
+      }
+    },
+    [isSupabaseAuthenticated, profile.id]
+  );
 
-  const handleUpdateLostFoundStatus = useCallback((id: string, status: LostFoundStatus) => {
-    setLostFoundItems((prev) => prev.map((i) => (i.id === id ? { ...i, status } : i)));
-  }, []);
+  const handleUpdateLostFoundStatus = useCallback(
+    (id: string, status: LostFoundStatus) => {
+      setLostFoundItems((prev) => prev.map((i) => (i.id === id ? { ...i, status } : i)));
+      if (isSupabaseAuthenticated) {
+        void updateLostFoundStatusInSupabase(id, status);
+      }
+    },
+    [isSupabaseAuthenticated]
+  );
 
-  const handleUpdateProfile = useCallback((patch: Partial<StudentProfile>) => {
-    setProfile((prev) => ({ ...prev, ...patch }));
-  }, []);
+  const handleUpdateProfile = useCallback(
+    (patch: Partial<StudentProfile>) => {
+      setProfile((prev) => ({ ...prev, ...patch }));
+      if (isSupabaseAuthenticated && profile.id) {
+        void updateProfileInSupabase(profile.id, patch);
+      }
+    },
+    [isSupabaseAuthenticated, profile.id]
+  );
 
   const handleSubmitFeedback = useCallback(
     (
       item: Omit<FeedbackSubmission, 'id' | 'createdAt' | 'status' | 'senderName' | 'senderUsername'>
     ) => {
+      const localId = `fb-${Date.now()}`;
+      const record = {
+        ...item,
+        senderName: profile.fullName,
+        senderUsername: profile.username,
+        status: 'Open' as const,
+      };
       setFeedbackList((prev) => [
         {
-          ...item,
-          id: `fb-${Date.now()}`,
-          senderName: profile.fullName,
-          senderUsername: profile.username,
+          ...record,
+          id: localId,
           createdAt: 'Just now',
-          status: 'Open',
         },
         ...prev,
       ]);
+      if (isSupabaseAuthenticated) {
+        void createFeedbackInSupabase(record, profile.id).then((dbId) => {
+          if (dbId) {
+            setFeedbackList((prev) => prev.map((f) => (f.id === localId ? { ...f, id: dbId } : f)));
+          }
+        });
+      }
     },
-    [profile]
+    [isSupabaseAuthenticated, profile]
   );
 
   const handleLandingContactSubmit = useCallback(
     (payload: { name: string; email: string; subject: string; message: string }) => {
+      const localId = `fb-${Date.now()}`;
+      const record = {
+        senderName: payload.name,
+        senderUsername: payload.email,
+        category: 'Contact Inquiry' as const,
+        subject: payload.subject,
+        message: payload.message,
+        rating: 5,
+        status: 'Open' as const,
+      };
       setFeedbackList((prev) => [
         {
-          id: `fb-${Date.now()}`,
-          senderName: payload.name,
-          senderUsername: payload.email,
-          category: 'Contact Inquiry',
-          subject: payload.subject,
-          message: payload.message,
-          rating: 5,
+          ...record,
+          id: localId,
           createdAt: 'Just now',
-          status: 'Open',
         },
         ...prev,
       ]);
+      void createFeedbackInSupabase(record).then((dbId) => {
+        if (dbId) {
+          setFeedbackList((prev) => prev.map((f) => (f.id === localId ? { ...f, id: dbId } : f)));
+        }
+      });
     },
     []
   );
 
-  const handleToggleUserStatus = useCallback((userId: string) => {
-    setAdminUsers((prev) =>
-      prev.map((u) =>
-        u.id === userId ? { ...u, status: u.status === 'Active' ? 'Suspended' : 'Active' } : u
-      )
-    );
-  }, []);
-
-  const handleModeratePost = useCallback((postId: string, action: 'approve' | 'remove') => {
-    if (action === 'remove') {
-      setPosts((prev) => prev.filter((p) => p.id !== postId));
-    } else {
-      setPosts((prev) =>
-        prev.map((p) => (p.id === postId ? { ...p, flagged: false, flagReason: undefined } : p))
+  const handleToggleUserStatus = useCallback(
+    (userId: string) => {
+      setAdminUsers((prev) =>
+        prev.map((u) => {
+          if (u.id !== userId) return u;
+          const nextStatus = u.status === 'Active' ? 'Suspended' : 'Active';
+          if (isSupabaseAuthenticated && profile.role === 'admin') {
+            void updateAdminUserStatusInSupabase(userId, nextStatus);
+          }
+          return { ...u, status: nextStatus };
+        })
       );
-    }
-  }, []);
+    },
+    [isSupabaseAuthenticated, profile.role]
+  );
 
-  const handleToggleFeedbackStatus = useCallback((feedbackId: string) => {
-    setFeedbackList((prev) =>
-      prev.map((f) =>
-        f.id === feedbackId ? { ...f, status: f.status === 'Open' ? 'Resolved' : 'Open' } : f
-      )
-    );
-  }, []);
+  const handleModeratePost = useCallback(
+    (postId: string, action: 'approve' | 'remove') => {
+      if (action === 'remove') {
+        setPosts((prev) => prev.filter((p) => p.id !== postId));
+        if (isSupabaseAuthenticated && profile.role === 'admin') {
+          void deleteCommunityPostInSupabase(postId);
+        }
+      } else {
+        setPosts((prev) =>
+          prev.map((p) => (p.id === postId ? { ...p, flagged: false, flagReason: undefined } : p))
+        );
+        if (isSupabaseAuthenticated && profile.role === 'admin') {
+          void updateCommunityPostInSupabase(postId, { flagged: false, flag_reason: null });
+        }
+      }
+    },
+    [isSupabaseAuthenticated, profile.role]
+  );
+
+  const handleToggleFeedbackStatus = useCallback(
+    (feedbackId: string) => {
+      setFeedbackList((prev) =>
+        prev.map((f) => {
+          if (f.id !== feedbackId) return f;
+          const nextStatus = f.status === 'Open' ? 'Resolved' : 'Open';
+          if (isSupabaseAuthenticated && profile.role === 'admin') {
+            void updateFeedbackStatusInSupabase(feedbackId, nextStatus);
+          }
+          return { ...f, status: nextStatus };
+        })
+      );
+    },
+    [isSupabaseAuthenticated, profile.role]
+  );
 
   // VIEW 1: PUBLIC LANDING FRONT PAGE
   if (viewMode === 'landing') {
@@ -532,9 +826,11 @@ export default function App() {
       <AuthView
         initialMode={authInitialMode}
         currentUser={profile}
-        onCompleteAuth={(updated) => {
+        onCompleteAuth={(updated, isSupaAuth) => {
           setProfile((prev) => ({ ...prev, ...updated }));
-          if (updated.username && updated.fullName) {
+          if (isSupaAuth) {
+            setIsSupabaseAuthenticated(true);
+          } else if (updated.username && updated.fullName) {
             setAdminUsers((prev) => [
               {
                 id: `u-${Date.now()}`,
@@ -933,19 +1229,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Pro Plan Trigger */}
-            <button
-              type="button"
-              onClick={() => {
-                closePopovers();
-                setShowProModal(true);
-              }}
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-[#E9D8EE] bg-[#F4EEF8] text-[#8C1D7D] hover:bg-[#ECE0F4] transition-colors whitespace-nowrap"
-            >
-              <CreditCard className="w-3.5 h-3.5" />
-              {profile.plan === 'Superior Pro' ? 'Superior Pro' : 'Upgrade Pro'}
-            </button>
-
             {/* User Profile Menu */}
             <div className="relative">
               <button
@@ -987,17 +1270,6 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => {
-                      setShowProModal(true);
-                      setProfileMenuOpen(false);
-                    }}
-                    className="w-full text-left px-3 py-2 text-xs font-medium text-[#524B5E] hover:bg-[#FAF7FC] hover:text-[#1E1B24] rounded-xl flex items-center gap-2"
-                  >
-                    <CreditCard className="w-3.5 h-3.5 text-[#8E849D]" />
-                    Pro Membership
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
                       setAuthInitialMode('signup');
                       setViewMode('auth');
                       setProfileMenuOpen(false);
@@ -1010,8 +1282,11 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => {
-                      setViewMode('landing');
                       setProfileMenuOpen(false);
+                      if (isSupabaseAuthenticated) {
+                        void signOutStudent();
+                      }
+                      setViewMode('landing');
                     }}
                     className="w-full text-left px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-xl flex items-center gap-2 mt-1 border-t border-[#F1E6F5] pt-2"
                   >
@@ -1076,8 +1351,11 @@ export default function App() {
                 currentUser={profile}
                 peers={peers}
                 initialPeerUsername={focusedChatUsername}
+                isSupabaseAuthenticated={isSupabaseAuthenticated}
                 onSendMessage={handleSendMessage}
                 onMarkRead={handleMarkPeerRead}
+                onAddPeer={handleAddPeerContact}
+                onStartCall={webRTCCall.startCall}
               />
             )}
 
@@ -1113,13 +1391,14 @@ export default function App() {
                 profile={profile}
                 badges={badges}
                 onUpdateProfile={handleUpdateProfile}
-                onOpenProModal={() => setShowProModal(true)}
                 onSubmitFeedback={handleSubmitFeedback}
               />
             )}
 
             {activeTab === 'admin' && (
               <AdminPanelView
+                isSupabaseAuthenticated={isSupabaseAuthenticated}
+                isAdmin={profile.role === 'admin'}
                 adminUsers={adminUsers}
                 flaggedPosts={posts.filter((p) => p.flagged)}
                 lostFoundItems={lostFoundItems}
@@ -1134,14 +1413,24 @@ export default function App() {
         </main>
       </div>
 
-      {/* Pro Membership Modal */}
-      {showProModal && (
-        <ProUpgradeModal
-          profile={profile}
-          onActivatePro={() => handleUpdateProfile({ plan: 'Superior Pro' })}
-          onClose={() => setShowProModal(false)}
-        />
-      )}
+      {/* Live WebRTC Audio / Video Call & Incoming Call Modal */}
+      <CallModal
+        currentUser={profile}
+        activeCall={webRTCCall.activeCall}
+        incomingCall={webRTCCall.incomingCall}
+        localStream={webRTCCall.localStream}
+        remoteStream={webRTCCall.remoteStream}
+        callSeconds={webRTCCall.callSeconds}
+        muted={webRTCCall.muted}
+        cameraOff={webRTCCall.cameraOff}
+        screenSharing={webRTCCall.screenSharing}
+        onAcceptIncoming={() => void webRTCCall.acceptIncomingCall()}
+        onRejectIncoming={() => void webRTCCall.rejectIncomingCall()}
+        onEndCall={() => void webRTCCall.endCall()}
+        onToggleMute={webRTCCall.toggleMute}
+        onToggleCamera={webRTCCall.toggleCamera}
+        onToggleScreenShare={() => void webRTCCall.toggleScreenShare()}
+      />
     </div>
   );
 }
