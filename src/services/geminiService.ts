@@ -65,44 +65,64 @@ const QUIZ_CONCURRENCY = 3;
 const MAX_CHAT_HISTORY_MESSAGES = 8;
 
 const WORKING_MODEL_STORAGE_KEY = 'slh_working_gemini_model';
-const REQUEST_TIMEOUT_MS = 15000;
+const REQUEST_TIMEOUT_MS = 30000;
 const FAST_RETRY_DELAY_MS = 400;
 const MAX_FAST_RETRIES = 1;
+const GEMINI_REST_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+
+const QUIZ_BATCH_FOCUS_ANGLES = [
+  'core definitions, terminology, and foundational principles',
+  'mechanisms, step-by-step processes, and cause-and-effect relationships',
+  'applied scenarios, calculations, and real-world problem solving',
+  'comparisons, trade-offs, edge cases, and common misconceptions',
+  'experimental interpretation, analysis, and synthesis across subtopics',
+  'advanced implications, failure modes, and exam-style conceptual traps',
+];
 
 /**
- * Direct low-latency model order tried immediately without waiting for
- * ai.models.list(). Discovered models are only queried lazily if all direct
- * candidates fail.
+ * Primary and fallback Gemini models used across AI Study Assistant and
+ * Practice Quiz Corner (strictly Gemini 2.5 Flash family; no retired models).
  */
 export const DIRECT_FAST_GEMINI_MODELS = [
-  'gemini-3-flash-preview',
   'gemini-2.5-flash',
-  'gemini-3.8-flash',
-  'gemini-3.1-flash-lite',
-  'gemini-4-hydrogen',
+  'gemini-2.5-flash-lite',
 ] as const;
 
+const ALLOWED_MODEL_SET = new Set<string>(DIRECT_FAST_GEMINI_MODELS);
+
 let cachedWorkingModel: string | null = readCachedWorkingModel();
-let cachedDiscoveredModels: string[] | null = null;
-let discoveryPromise: Promise<string[]> | null = null;
 const unavailableModels = new Set<string>();
+
+function readTrimmedClientApiKey(): string {
+  return (import.meta.env.VITE_GEMINI_API_KEY || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .trim();
+}
 
 function readCachedWorkingModel(): string | null {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return null;
-    const stored = window.localStorage.getItem(WORKING_MODEL_STORAGE_KEY)?.trim();
-    return stored && /^gemini-[a-z0-9._-]+$/i.test(stored) ? stored : null;
+    const stored = window.localStorage.getItem(WORKING_MODEL_STORAGE_KEY)?.trim().toLowerCase();
+    if (stored && ALLOWED_MODEL_SET.has(stored)) {
+      return stored;
+    }
+    if (stored) {
+      window.localStorage.removeItem(WORKING_MODEL_STORAGE_KEY);
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
 function writeCachedWorkingModel(model: string | null): void {
-  cachedWorkingModel = model;
+  const validModel = model && ALLOWED_MODEL_SET.has(model) ? model : null;
+  cachedWorkingModel = validModel;
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
-    if (model) {
-      window.localStorage.setItem(WORKING_MODEL_STORAGE_KEY, model);
+    if (validModel) {
+      window.localStorage.setItem(WORKING_MODEL_STORAGE_KEY, validModel);
     } else {
       window.localStorage.removeItem(WORKING_MODEL_STORAGE_KEY);
     }
@@ -116,11 +136,17 @@ class GeminiRequestError extends Error {
   code?: string;
   rawError?: string;
   retryable: boolean;
+  isNonApiProxyMiss?: boolean;
 
   constructor(
     message: string,
     status: number,
-    options?: { code?: string; rawError?: string; retryable?: boolean }
+    options?: {
+      code?: string;
+      rawError?: string;
+      retryable?: boolean;
+      isNonApiProxyMiss?: boolean;
+    }
   ) {
     super(message);
     this.name = 'GeminiRequestError';
@@ -128,6 +154,7 @@ class GeminiRequestError extends Error {
     this.code = options?.code;
     this.rawError = options?.rawError;
     this.retryable = Boolean(options?.retryable);
+    this.isNonApiProxyMiss = Boolean(options?.isNonApiProxyMiss);
   }
 }
 
@@ -166,7 +193,7 @@ async function fetchWithTimeout(
   } catch (err) {
     if (timedOut) {
       throw new GeminiRequestError(
-        `Request timed out after ${Math.round(timeoutMs / 1000)}s.`,
+        `HTTP 504: Request timed out after ${Math.round(timeoutMs / 1000)}s.`,
         504,
         { code: 'TIMEOUT', rawError: `Timeout after ${timeoutMs}ms`, retryable: true }
       );
@@ -180,101 +207,121 @@ async function fetchWithTimeout(
   }
 }
 
+function formatHttpError(status: number, detail: string, statusTag?: string): string {
+  const cleanDetail = detail.trim();
+  if (/^HTTP\s+\d{3}\b/i.test(cleanDetail)) {
+    return cleanDetail;
+  }
+  const tag = statusTag ? ` (${statusTag})` : '';
+  return `HTTP ${status}${tag}: ${cleanDetail || 'Request failed'}`;
+}
+
 async function parseErrorResponse(
   res: Response,
   fallback: string
 ): Promise<GeminiRequestError> {
+  const status = res.status || 500;
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  let rawText = '';
+
   try {
-    const data = (await res.json()) as {
-      error?: string;
-      rawError?: string;
-      code?: string;
-      retryable?: boolean;
-    };
-    const message =
-      data?.error && typeof data.error === 'string' ? data.error : fallback;
-    const retryable =
-      typeof data?.retryable === 'boolean'
-        ? data.retryable
-        : res.status === 503 || res.status === 429;
-    return new GeminiRequestError(message, res.status, {
-      code: data?.code,
-      rawError: data?.rawError ?? message,
-      retryable,
-    });
+    rawText = await res.text();
   } catch {
-    return new GeminiRequestError(fallback, res.status, {
-      rawError: `HTTP ${res.status} ${res.statusText}`.trim(),
-      retryable: res.status === 503 || res.status === 429,
-    });
-  }
-}
-
-/**
- * Lazily queries /api/ai/models (ai.models.list()) ONLY if direct fast models
- * fail or if explicitly requested, preventing discovery latency on normal calls.
- */
-export async function discoverAvailableGeminiModels(forceRefresh = false): Promise<string[]> {
-  if (!forceRefresh && cachedDiscoveredModels && cachedDiscoveredModels.length > 0) {
-    return cachedDiscoveredModels;
-  }
-  if (!forceRefresh && discoveryPromise) {
-    return discoveryPromise;
+    rawText = res.statusText || '';
   }
 
-  discoveryPromise = (async () => {
+  if (rawText.trim()) {
     try {
-      const response = await fetchWithTimeout(
-        forceRefresh ? '/api/ai/models?refresh=true' : '/api/ai/models',
-        { method: 'GET' },
-        10000
-      );
-
-      if (!response.ok) {
-        const err = await parseErrorResponse(response, 'Failed to list available Gemini models.');
-        console.error('[Gemini Discovery Error]', {
-          status: err.status,
-          code: err.code,
-          rawError: err.rawError,
-        });
-        if (err.code === 'MISSING_API_KEY' || err.code === 'AUTH_ERROR' || err.status === 403) {
-          throw err;
-        }
-        return [...DIRECT_FAST_GEMINI_MODELS];
-      }
-
-      const data = (await response.json()) as {
-        models?: string[];
-        workingModel?: string | null;
+      const data = JSON.parse(rawText) as {
+        error?:
+          | string
+          | {
+              code?: number;
+              message?: string;
+              status?: string;
+            };
+        message?: string;
+        rawError?: string;
+        code?: string;
+        retryable?: boolean;
       };
 
-      const models =
-        Array.isArray(data.models) && data.models.length > 0
-          ? data.models
-          : [...DIRECT_FAST_GEMINI_MODELS];
+      // Google REST API error format: { error: { code, message, status } }
+      if (data?.error && typeof data.error === 'object') {
+        const gMsg = String(data.error.message || fallback).trim();
+        const gStatus = String(data.error.status || '').trim();
+        const code =
+          status === 401 || status === 403
+            ? 'AUTH_ERROR'
+            : status === 404
+              ? 'MODEL_NOT_FOUND'
+              : status === 429
+                ? 'RATE_LIMIT'
+                : status === 503
+                  ? 'SERVICE_UNAVAILABLE'
+                  : gStatus || 'UPSTREAM_ERROR';
 
-      cachedDiscoveredModels = models;
-      if (data.workingModel && !unavailableModels.has(data.workingModel)) {
-        writeCachedWorkingModel(data.workingModel);
+        return new GeminiRequestError(formatHttpError(status, gMsg, gStatus), status, {
+          code,
+          rawError: rawText,
+          retryable: status === 503 || status === 429,
+        });
       }
-      return models;
-    } catch (err) {
-      if (err instanceof GeminiRequestError && err.status === 403) {
-        throw err;
-      }
-      console.error('[Gemini Discovery Error]', err);
-      return [...DIRECT_FAST_GEMINI_MODELS];
-    } finally {
-      discoveryPromise = null;
+
+      // Backend JSON format: { error: string, code, rawError, retryable }
+      const backendMsg =
+        typeof data?.error === 'string' && data.error.trim()
+          ? data.error.trim()
+          : typeof data?.message === 'string' && data.message.trim()
+            ? data.message.trim()
+            : fallback;
+
+      const retryable =
+        typeof data?.retryable === 'boolean'
+          ? data.retryable
+          : status === 503 || status === 429;
+
+      return new GeminiRequestError(formatHttpError(status, backendMsg), status, {
+        code: data?.code,
+        rawError: data?.rawError ?? rawText,
+        retryable,
+      });
+    } catch {
+      // Non-JSON response (e.g., HTML 404 page from static host when /api/ai is missing)
     }
-  })();
+  }
 
-  return discoveryPromise;
+  const isHtmlOrPlainMiss =
+    (status === 404 || status === 405) &&
+    !contentType.includes('application/json');
+
+  const compactRaw = rawText
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 240);
+
+  const detail = compactRaw || res.statusText || fallback;
+
+  return new GeminiRequestError(formatHttpError(status, detail), status, {
+    code: status === 404 ? 'ENDPOINT_NOT_FOUND' : undefined,
+    rawError: rawText || `HTTP ${status} ${res.statusText}`.trim(),
+    retryable: status === 503 || status === 429,
+    isNonApiProxyMiss: isHtmlOrPlainMiss,
+  });
+}
+
+export async function discoverAvailableGeminiModels(): Promise<string[]> {
+  return [...DIRECT_FAST_GEMINI_MODELS];
 }
 
 function getDirectCandidateModels(): string[] {
   const ordered: string[] = [];
-  if (cachedWorkingModel && !unavailableModels.has(cachedWorkingModel)) {
+  if (
+    cachedWorkingModel &&
+    ALLOWED_MODEL_SET.has(cachedWorkingModel) &&
+    !unavailableModels.has(cachedWorkingModel)
+  ) {
     ordered.push(cachedWorkingModel);
   }
   for (const model of DIRECT_FAST_GEMINI_MODELS) {
@@ -282,193 +329,478 @@ function getDirectCandidateModels(): string[] {
       ordered.push(model);
     }
   }
-  if (cachedDiscoveredModels) {
-    for (const model of cachedDiscoveredModels) {
-      if (!unavailableModels.has(model) && !ordered.includes(model)) {
-        ordered.push(model);
-      }
-    }
-  }
   return ordered.length > 0 ? ordered : [...DIRECT_FAST_GEMINI_MODELS];
 }
 
-function buildFinalUserErrorMessage(
-  lastError: GeminiRequestError | null,
-  sawHighDemand: boolean,
-  sawRateLimit: boolean,
-  sawTimeout: boolean,
-  sawNotFound: boolean
-): string {
-  if (sawHighDemand) {
-    return 'Gemini is temporarily experiencing high demand (503). Please wait a few seconds and try again.';
-  }
-  if (sawTimeout) {
-    return 'The AI request took longer than expected and timed out. Please try again.';
-  }
-  if (sawRateLimit) {
-    return 'Gemini API rate limit reached (429). Please wait a moment and try again.';
-  }
-  if (sawNotFound) {
-    return 'No compatible Gemini model responded for this API key (404). Please verify your key in Settings > Secrets.';
-  }
+function buildFinalUserErrorMessage(lastError: GeminiRequestError | null): string {
   if (lastError?.message) {
     return lastError.message;
   }
   return 'Unable to reach the Gemini study service right now. Please try again in a moment.';
 }
 
-/**
- * Executes a Gemini operation with zero upfront discovery delay:
- * 1) Tries the localStorage-cached working model first.
- * 2) Tries fast low-latency direct models with a 15s timeout and at most 1 fast
- *    400ms retry on 503/429.
- * 3) Only calls ai.models.list() lazily if every direct model failed.
- */
 async function executeWithFastModelFailover<T>(
   label: string,
   operation: (model: string) => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
   const triedModels = new Set<string>();
-  const state: {
-    lastRequestError: GeminiRequestError | null;
-    sawHighDemand: boolean;
-    sawRateLimit: boolean;
-    sawTimeout: boolean;
-    sawNotFound: boolean;
-  } = {
-    lastRequestError: null,
-    sawHighDemand: false,
-    sawRateLimit: false,
-    sawTimeout: false,
-    sawNotFound: false,
-  };
+  let lastRequestError: GeminiRequestError | null = null;
 
-  const tryCandidates = async (candidates: string[]): Promise<{ ok: true; value: T } | { ok: false }> => {
-    for (const model of candidates) {
-      if (signal?.aborted) {
-        throw new Error('Request cancelled.');
-      }
-      if (triedModels.has(model)) continue;
-      triedModels.add(model);
+  const candidates = getDirectCandidateModels();
 
-      for (let attempt = 0; attempt <= MAX_FAST_RETRIES; attempt += 1) {
-        try {
-          const result = await operation(model);
-          writeCachedWorkingModel(model);
-          return { ok: true, value: result };
-        } catch (err) {
-          if (signal?.aborted) {
-            throw new Error('Request cancelled.');
+  for (const model of candidates) {
+    if (signal?.aborted) {
+      throw new Error('Request cancelled.');
+    }
+    if (triedModels.has(model)) continue;
+    triedModels.add(model);
+
+    for (let attempt = 0; attempt <= MAX_FAST_RETRIES; attempt += 1) {
+      try {
+        const result = await operation(model);
+        writeCachedWorkingModel(model);
+        return result;
+      } catch (err) {
+        if (signal?.aborted) {
+          throw new Error('Request cancelled.');
+        }
+
+        if (err instanceof GeminiRequestError) {
+          lastRequestError = err;
+          console.error(`[Gemini ${label}] Model call failed`, {
+            model,
+            attempt: attempt + 1,
+            status: err.status,
+            code: err.code,
+            message: err.message,
+            rawError: err.rawError,
+          });
+
+          // Fail immediately on config, auth, or bad input errors with exact upstream message
+          if (
+            err.code === 'MISSING_API_KEY' ||
+            err.code === 'AUTH_ERROR' ||
+            err.code === 'BAD_REQUEST' ||
+            err.status === 401 ||
+            err.status === 403 ||
+            err.status === 400
+          ) {
+            throw new Error(err.message);
           }
 
-          if (err instanceof GeminiRequestError) {
-            state.lastRequestError = err;
-            console.error(`[Gemini ${label}] Model call failed`, {
-              model,
-              attempt: attempt + 1,
-              status: err.status,
-              code: err.code,
-              rawError: err.rawError,
-            });
-
-            // Immediate fail on config, auth, or bad input errors
-            if (
-              err.code === 'MISSING_API_KEY' ||
-              err.code === 'AUTH_ERROR' ||
-              err.code === 'BAD_REQUEST' ||
-              err.status === 403 ||
-              err.status === 400
-            ) {
-              throw new Error(err.message);
+          // 404: try the fallback model immediately (e.g., gemini-2.5-flash-lite)
+          if (err.status === 404 || err.code === 'MODEL_NOT_FOUND') {
+            unavailableModels.add(model);
+            if (cachedWorkingModel === model) {
+              writeCachedWorkingModel(null);
             }
-
-            // 404: cache as unavailable and immediately try next model (0ms delay)
-            if (err.status === 404 || err.code === 'MODEL_NOT_FOUND') {
-              state.sawNotFound = true;
-              unavailableModels.add(model);
-              if (cachedWorkingModel === model) {
-                writeCachedWorkingModel(null);
-              }
-              break;
-            }
-
-            // 15s Timeout: move immediately to the next faster backup model
-            if (err.code === 'TIMEOUT' || err.status === 504) {
-              state.sawTimeout = true;
-              if (cachedWorkingModel === model) {
-                writeCachedWorkingModel(null);
-              }
-              break;
-            }
-
-            // 503/429: at most 1 fast retry after 400ms, then immediately try next model
-            if (err.status === 503 || err.code === 'SERVICE_UNAVAILABLE') {
-              state.sawHighDemand = true;
-              if (attempt < MAX_FAST_RETRIES) {
-                await sleep(FAST_RETRY_DELAY_MS);
-                continue;
-              }
-              break;
-            }
-
-            if (err.status === 429 || err.code === 'RATE_LIMIT') {
-              state.sawRateLimit = true;
-              if (attempt < MAX_FAST_RETRIES) {
-                await sleep(FAST_RETRY_DELAY_MS);
-                continue;
-              }
-              break;
-            }
-
             break;
           }
 
-          console.error(`[Gemini ${label}] Network error`, { model, attempt: attempt + 1, error: err });
-          if (attempt < MAX_FAST_RETRIES) {
-            await sleep(FAST_RETRY_DELAY_MS);
-            continue;
+          // Timeout: move immediately to the fallback model
+          if (err.code === 'TIMEOUT' || err.status === 504) {
+            if (cachedWorkingModel === model) {
+              writeCachedWorkingModel(null);
+            }
+            break;
           }
+
+          // 503/429: 1 fast retry after 400ms, then try fallback model
+          if (
+            err.status === 503 ||
+            err.status === 429 ||
+            err.code === 'SERVICE_UNAVAILABLE' ||
+            err.code === 'RATE_LIMIT'
+          ) {
+            if (attempt < MAX_FAST_RETRIES) {
+              await sleep(FAST_RETRY_DELAY_MS);
+              continue;
+            }
+            break;
+          }
+
           break;
+        }
+
+        const errMessage = err instanceof Error ? err.message : String(err ?? 'Network error');
+        lastRequestError = new GeminiRequestError(errMessage, 0, {
+          code: 'NETWORK_ERROR',
+          rawError: errMessage,
+          retryable: true,
+        });
+        console.error(`[Gemini ${label}] Network error`, { model, attempt: attempt + 1, error: err });
+        if (attempt < MAX_FAST_RETRIES) {
+          await sleep(FAST_RETRY_DELAY_MS);
+          continue;
+        }
+        break;
+      }
+    }
+  }
+
+  const finalMessage = buildFinalUserErrorMessage(lastRequestError);
+  console.error(`[Gemini ${label}] All candidate models exhausted`, {
+    attemptedModels: Array.from(triedModels),
+    lastStatus: lastRequestError?.status,
+    lastCode: lastRequestError?.code,
+    lastMessage: lastRequestError?.message,
+    lastRawError: lastRequestError?.rawError,
+  });
+  throw new Error(finalMessage);
+}
+
+type GeminiRestPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } };
+
+function buildDirectChatRestPayload(
+  messages: StudyChatMessage[],
+  studyContext: StudyContext
+): {
+  contents: Array<{ role: 'user' | 'model'; parts: GeminiRestPart[] }>;
+  systemInstruction: { parts: Array<{ text: string }> };
+} {
+  const recentMessages = messages.slice(-MAX_CHAT_HISTORY_MESSAGES);
+  const attachmentTurnIndices = recentMessages
+    .map((m, idx) => (Array.isArray(m.attachments) && m.attachments.length > 0 ? idx : -1))
+    .filter((idx) => idx >= 0);
+  const inlineAllowedIndices = new Set(attachmentTurnIndices.slice(-2));
+
+  const contents = recentMessages
+    .map((m, idx) => {
+      const parts: GeminiRestPart[] = [];
+      const cleanText = typeof m.text === 'string' ? m.text.trim().slice(0, 6000) : '';
+      const attachments = Array.isArray(m.attachments) ? m.attachments.slice(0, 5) : [];
+
+      if (attachments.length > 0) {
+        if (inlineAllowedIndices.has(idx)) {
+          for (const att of attachments) {
+            const cleanMimeType = (att.mimeType || '').split(';')[0].trim().toLowerCase();
+            const safeName = (att.name || 'attachment').slice(0, 120);
+            if (
+              (cleanMimeType.startsWith('image/') ||
+                cleanMimeType.startsWith('audio/') ||
+                cleanMimeType === 'application/pdf') &&
+              att.base64Data
+            ) {
+              parts.push({
+                inlineData: {
+                  mimeType: cleanMimeType,
+                  data: att.base64Data,
+                },
+              });
+            } else if (att.textContent?.trim()) {
+              parts.push({
+                text: `[Attached file: ${safeName}]\n${att.textContent.trim().slice(0, 10000)}`,
+              });
+            }
+          }
+        } else {
+          const names = attachments.map((att) => att.name || 'file').join(', ');
+          parts.push({ text: `[Previously attached study materials: ${names}]` });
+        }
+      }
+
+      if (cleanText.length > 0) {
+        parts.push({ text: cleanText });
+      } else if (parts.length > 0) {
+        const hasAudio = attachments.some((att) =>
+          (att.mimeType || '').toLowerCase().startsWith('audio/')
+        );
+        parts.push({
+          text: hasAudio
+            ? "Listen carefully to the student's voice message (Urdu, Roman Urdu, or English) and respond directly in the matching language."
+            : 'Please analyze the attached study material and explain or summarize the key concepts clearly.',
+        });
+      }
+
+      return parts.length > 0 ? { role: m.role, parts } : null;
+    })
+    .filter(
+      (entry): entry is { role: 'user' | 'model'; parts: GeminiRestPart[] } => entry !== null
+    );
+
+  const resolvedMode = studyContext.mode ?? 'ask';
+  const resolvedSpeed = studyContext.speed ?? 'standard';
+  const resolvedVoiceLang = studyContext.voiceLanguage ?? 'auto';
+
+  const modeInstructions: Record<StudyMode, string> = {
+    ask: 'Answer clearly and rigorously for a university student. Use clean bullet points, key definitions, and short worked examples when helpful.',
+    summarize:
+      'Synthesize the provided notes or topic into a structured study sheet with: 1) Core Takeaways, 2) Key Terms & Definitions, and 3) 2 Quick Self-Check Questions.',
+    explain:
+      'Break down the concept step-by-step from intuition to formal academic precision. Include an analogy, formal notation or mechanism, and one common exam pitfall to avoid.',
+    'exam-prep':
+      'Build a focused university exam preparation plan: 1) High-yield topics to prioritize, 2) A day-by-day or session-by-session study schedule, and 3) Active recall drills and sample exam prompts.',
+  };
+
+  const languageInstructions: Record<VoiceLanguagePreference, string> = {
+    auto: ' You seamlessly understand spoken and written Urdu (اردو), Roman Urdu, and English. Detect the language and reply clearly in that same language.',
+    ur: ' Reply clearly in natural Urdu script (اردو), keeping scientific or technical terms easy to follow.',
+    en: ' Always reply clearly in English.',
+  };
+
+  const speedGuidance =
+    resolvedSpeed === 'fast'
+      ? ' Keep your response concise, direct, and scannable for rapid revision.'
+      : '';
+
+  const extraContext =
+    studyContext.course || studyContext.notes
+      ? `\nStudent context: ${[
+          studyContext.course ? `Course: ${studyContext.course.slice(0, 120)}` : '',
+          studyContext.notes ? `Notes: ${studyContext.notes.slice(0, 1500)}` : '',
+        ]
+          .filter(Boolean)
+          .join(' | ')}`
+      : '';
+
+  const systemText =
+    'You are the Superior Learning Hub AI Study Assistant for university and college students. Maintain context across the conversation, be accurate, structured, and encouraging using clean Markdown. ' +
+    (modeInstructions[resolvedMode] ?? modeInstructions.ask) +
+    (languageInstructions[resolvedVoiceLang] ?? languageInstructions.auto) +
+    speedGuidance +
+    extraContext;
+
+  return {
+    contents,
+    systemInstruction: { parts: [{ text: systemText }] },
+  };
+}
+
+function extractGeminiRestText(payload: any): string {
+  const parts = payload?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return '';
+  return parts
+    .filter((p: any) => p && !p.thought && typeof p.text === 'string')
+    .map((p: any) => p.text)
+    .join('');
+}
+
+async function askStudyAssistantDirectRest(
+  model: string,
+  apiKey: string,
+  messages: StudyChatMessage[],
+  studyContext: StudyContext,
+  options: AskStudyOptions
+): Promise<{ reply: string; model: string }> {
+  const payload = buildDirectChatRestPayload(messages, studyContext);
+  const url = `${GEMINI_REST_BASE}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
+
+  const response = await fetchWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify({
+        ...payload,
+        generationConfig: {
+          thinkingConfig: { thinkingBudget: 0 },
+        },
+      }),
+    },
+    REQUEST_TIMEOUT_MS,
+    options.signal
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response, 'Gemini API request failed.');
+  }
+
+  if (!response.body) {
+    throw new GeminiRequestError(
+      'HTTP 502: Gemini returned an empty response stream.',
+      502,
+      { code: 'EMPTY_RESPONSE', retryable: true }
+    );
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let fullReply = '';
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const frames = buffer.split(/\r?\n\r?\n/);
+      buffer = frames.pop() ?? '';
+
+      for (const frame of frames) {
+        const dataLines = frame
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trim())
+          .filter(Boolean);
+        if (dataLines.length === 0) continue;
+        const jsonStr = dataLines.join('\n');
+        if (jsonStr === '[DONE]') continue;
+
+        try {
+          const parsed = JSON.parse(jsonStr);
+          const delta = extractGeminiRestText(parsed);
+          if (delta) {
+            fullReply += delta;
+            options.onToken?.(fullReply, delta);
+          }
+        } catch {
+          // Ignore partial SSE JSON
         }
       }
     }
+  } finally {
+    reader.releaseLock();
+  }
 
-    return { ok: false };
+  const cleanReply = fullReply.trim();
+  if (!cleanReply) {
+    throw new GeminiRequestError(
+      'HTTP 502: The AI assistant returned an empty response.',
+      502,
+      { code: 'EMPTY_RESPONSE', retryable: true }
+    );
+  }
+
+  return { reply: cleanReply, model };
+}
+
+async function generateQuizBatchDirectRest(
+  model: string,
+  apiKey: string,
+  params: {
+    topic: string;
+    difficulty: QuizDifficulty;
+    batchCount: number;
+    avoidQuestions: string[];
+    batchIndex: number;
+    totalBatches: number;
+  }
+): Promise<QuizDeck> {
+  const batchNum = params.batchIndex > 0 ? params.batchIndex : 1;
+  const angle = QUIZ_BATCH_FOCUS_ANGLES[(batchNum - 1) % QUIZ_BATCH_FOCUS_ANGLES.length];
+  const batchFocusHint =
+    params.totalBatches > 1
+      ? ` Batch ${batchNum} of ${params.totalBatches}: focus specifically on ${angle} so questions do not overlap with other batches.`
+      : '';
+  const avoidClause =
+    params.avoidQuestions.length > 0
+      ? ` Do not repeat these questions:\n- ${params.avoidQuestions.slice(-40).join('\n- ')}`
+      : '';
+
+  const prompt = `Generate ${params.batchCount} unique, concise ${params.difficulty}-level MCQs on "${params.topic}".${batchFocusHint} Keep stems brief (1 sentence), provide 4 concise options, set correctAnswer to the exact right option string, correctIndex (0-3), and give a crisp 1-sentence explanation (<=20 words).${avoidClause}`;
+
+  const url = `${GEMINI_REST_BASE}/models/${encodeURIComponent(model)}:generateContent`;
+  const response = await fetchWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        systemInstruction: {
+          parts: [
+            {
+              text: 'You are a university professor creating concise, accurate multiple-choice exams. Return strict compact JSON matching the schema.',
+            },
+          ],
+        },
+        generationConfig: {
+          responseMimeType: 'application/json',
+          thinkingConfig: { thinkingBudget: 0 },
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              title: { type: 'STRING' },
+              questions: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    question: { type: 'STRING' },
+                    options: { type: 'ARRAY', items: { type: 'STRING' } },
+                    correctAnswer: { type: 'STRING' },
+                    correctIndex: { type: 'INTEGER' },
+                    explanation: { type: 'STRING' },
+                  },
+                  required: ['question', 'options', 'correctAnswer', 'correctIndex', 'explanation'],
+                },
+              },
+            },
+            required: ['title', 'questions'],
+          },
+        },
+      }),
+    },
+    REQUEST_TIMEOUT_MS
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response, 'Gemini quiz API request failed.');
+  }
+
+  const rawPayload = await response.json();
+  const rawText = extractGeminiRestText(rawPayload)
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '');
+
+  const parsed = JSON.parse(rawText) as {
+    title?: string;
+    questions?: Array<{
+      question: string;
+      options: string[];
+      correctAnswer?: string;
+      correctIndex?: number;
+      explanation: string;
+    }>;
   };
 
-  // Phase 1: Cached working model + direct fast models (zero discovery overhead)
-  const directOutcome = await tryCandidates(getDirectCandidateModels());
-  if (directOutcome.ok) {
-    return directOutcome.value;
+  if (!Array.isArray(parsed.questions) || parsed.questions.length === 0) {
+    throw new GeminiRequestError(
+      'HTTP 502: Quiz generation returned zero questions.',
+      502,
+      { code: 'EMPTY_RESPONSE', retryable: true }
+    );
   }
 
-  // Phase 2: Lazy discovery fallback only if all direct models failed
-  const discovered = await discoverAvailableGeminiModels();
-  const remainingDiscovered = discovered.filter(
-    (m) => !triedModels.has(m) && !unavailableModels.has(m)
-  );
-  if (remainingDiscovered.length > 0) {
-    const discoveredOutcome = await tryCandidates(remainingDiscovered);
-    if (discoveredOutcome.ok) {
-      return discoveredOutcome.value;
-    }
-  }
-
-  const finalMessage = buildFinalUserErrorMessage(
-    state.lastRequestError,
-    state.sawHighDemand,
-    state.sawRateLimit,
-    state.sawTimeout,
-    state.sawNotFound
-  );
-  console.error(`[Gemini ${label}] All candidate models exhausted`, {
-    attemptedModels: Array.from(triedModels),
-    lastStatus: state.lastRequestError?.status,
-    lastCode: state.lastRequestError?.code,
-    lastRawError: state.lastRequestError?.rawError,
-  });
-  throw new Error(finalMessage);
+  return {
+    id: `quiz-${Date.now()}`,
+    title: parsed.title || `${params.topic} Practice Quiz`,
+    topic: params.topic,
+    difficulty: params.difficulty,
+    questions: parsed.questions.slice(0, params.batchCount).map((q, idx) => {
+      const options = Array.isArray(q.options) ? q.options.slice(0, 4).map(String) : [];
+      const matchedByAnswer =
+        typeof q.correctAnswer === 'string'
+          ? options.findIndex(
+              (opt) => opt.trim().toLowerCase() === q.correctAnswer!.trim().toLowerCase()
+            )
+          : -1;
+      const fallbackIdx = Math.min(
+        Math.max(0, options.length - 1),
+        Math.max(0, Number(q.correctIndex) || 0)
+      );
+      const correctIndex = matchedByAnswer >= 0 ? matchedByAnswer : fallbackIdx;
+      return {
+        id: `q-${idx + 1}`,
+        question: String(q.question || ''),
+        options,
+        correctIndex,
+        correctAnswer: options[correctIndex] ?? String(q.correctAnswer || ''),
+        explanation: String(q.explanation || ''),
+      };
+    }),
+  };
 }
 
 /**
@@ -503,10 +835,22 @@ export async function askStudyAssistant(
       );
 
       if (!response.ok) {
-        throw await parseErrorResponse(
+        const parsedErr = await parseErrorResponse(
           response,
           'Unable to reach the AI Study Assistant right now.'
         );
+        // If deployed on a pure static host without /api/ai, fall back directly to Gemini REST using x-goog-api-key
+        const clientApiKey = readTrimmedClientApiKey();
+        if (parsedErr.isNonApiProxyMiss && clientApiKey) {
+          return askStudyAssistantDirectRest(
+            model,
+            clientApiKey,
+            trimmedHistory,
+            studyContext,
+            options
+          );
+        }
+        throw parsedErr;
       }
 
       const contentType = response.headers.get('content-type') ?? '';
@@ -518,7 +862,7 @@ export async function askStudyAssistant(
         };
         if (!data.reply) {
           throw new GeminiRequestError(
-            data.error || 'The AI assistant returned an empty response.',
+            data.error || 'HTTP 502: The AI assistant returned an empty response.',
             502,
             { code: 'EMPTY_RESPONSE', rawError: 'Empty reply payload', retryable: true }
           );
@@ -569,7 +913,7 @@ export async function askStudyAssistant(
               resolvedModel = evt.model;
             } else if (evt.type === 'error') {
               throw new GeminiRequestError(
-                evt.error || 'Streaming interrupted. Please try again.',
+                evt.error || 'HTTP 502: Streaming interrupted. Please try again.',
                 502,
                 { code: evt.code ?? 'STREAM_ERROR', rawError: evt.rawError, retryable: true }
               );
@@ -583,7 +927,7 @@ export async function askStudyAssistant(
       const cleanReply = fullReply.trim();
       if (!cleanReply) {
         throw new GeminiRequestError(
-          'The AI assistant returned an empty response. Please try again.',
+          'HTTP 502: The AI assistant returned an empty response. Please try again.',
           502,
           { code: 'EMPTY_RESPONSE', rawError: 'Empty SSE stream', retryable: true }
         );
@@ -633,16 +977,21 @@ async function generateQuizBatch(params: {
     );
 
     if (!response.ok) {
-      throw await parseErrorResponse(
+      const parsedErr = await parseErrorResponse(
         response,
         'Unable to generate practice quiz questions right now.'
       );
+      const clientApiKey = readTrimmedClientApiKey();
+      if (parsedErr.isNonApiProxyMiss && clientApiKey) {
+        return generateQuizBatchDirectRest(model, clientApiKey, params);
+      }
+      throw parsedErr;
     }
 
     const data = (await response.json()) as QuizDeck & { error?: string };
     if (!Array.isArray(data.questions) || data.questions.length === 0) {
       throw new GeminiRequestError(
-        data.error || 'Quiz generation returned no questions. Please try again.',
+        data.error || 'HTTP 502: Quiz generation returned no questions. Please try again.',
         502,
         { code: 'EMPTY_RESPONSE', rawError: 'Empty quiz questions payload', retryable: true }
       );
@@ -732,7 +1081,6 @@ export async function generatePracticeQuiz({
     };
   }
 
-  // Warm the cached working model with the first batch if none is cached yet so parallel workers reuse it immediately
   const chunkSizes: number[] = [];
   let remainingToPlan = targetCount;
   while (remainingToPlan > 0) {
@@ -779,8 +1127,6 @@ export async function generatePracticeQuiz({
 
   emitProgress(1);
 
-  // If no working model is cached yet, run batch 1 first so it locks in slh_working_gemini_model
-  // before fanning out remaining batches 3-wide in parallel.
   let parallelStartIndex = 0;
   if (!cachedWorkingModel && chunkSizes.length > 1) {
     const firstDeck = await generateQuizBatch({
@@ -819,7 +1165,6 @@ export async function generatePracticeQuiz({
     });
   }
 
-  // Single fast top-up batch if deduplication removed a few overlapping questions
   if (mergedQuestions.length < targetCount) {
     const shortfall = Math.min(QUIZ_BATCH_SIZE, targetCount - mergedQuestions.length);
     emitProgress(totalBatches);

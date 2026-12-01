@@ -10,16 +10,11 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 
 const PREFERRED_MODEL_PRIORITY = [
-  'gemini-3-flash-preview',
   'gemini-2.5-flash',
-  'gemini-3.8-flash',
-  'gemini-3.1-flash-lite',
-  'gemini-4-hydrogen',
   'gemini-2.5-flash-lite',
 ] as const;
 
-const EXCLUDED_MODEL_PATTERNS =
-  /(embedding|imagen|veo|tts|image|live|audio|transcribe|translate|omni|lyria|genie|decision|vision|aqa|robotics|computer-use|dialog|native-audio|nano-banana|^gemini-(1\.0|1\.5|2\.0)-|^gemini-pro$|^gemini-4-(neon|carbon|argon))/i;
+const ALLOWED_GEMINI_MODELS = new Set<string>(PREFERRED_MODEL_PRIORITY);
 
 const QUIZ_BATCH_FOCUS_ANGLES = [
   'core definitions, terminology, and foundational principles',
@@ -36,11 +31,18 @@ let cachedDiscoveredModels: string[] | null = null;
 let cachedModelsApiKey: string | undefined;
 let cachedWorkingModel: string | null = null;
 
+function readSanitizedGeminiKey(): string {
+  return (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .trim();
+}
+
 function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY;
+  const apiKey = readSanitizedGeminiKey();
   if (!apiKey) {
     throw new Error(
-      'Gemini API key is not configured. Please add GEMINI_API_KEY in Settings > Secrets to use the AI Study Assistant and Practice Quiz Generator.'
+      'Gemini API key is not configured. Please add GEMINI_API_KEY or VITE_GEMINI_API_KEY in Settings > Secrets to use the AI Study Assistant and Practice Quiz Generator.'
     );
   }
   if (!cachedGeminiClient || cachedApiKey !== apiKey) {
@@ -49,6 +51,7 @@ function getGeminiClient(): GoogleGenAI {
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',
+          'x-goog-api-key': apiKey,
         },
       },
     });
@@ -61,14 +64,11 @@ function getGeminiClient(): GoogleGenAI {
 }
 
 function normalizeModelId(name: string): string {
-  return name.replace(/^models\//i, '').trim();
+  return name.replace(/^models\//i, '').trim().toLowerCase();
 }
 
 function isEligibleModelId(id: string): boolean {
-  if (!id || !/^gemini-[a-z0-9._-]+$/i.test(id)) {
-    return false;
-  }
-  return !EXCLUDED_MODEL_PATTERNS.test(id);
+  return ALLOWED_GEMINI_MODELS.has(id);
 }
 
 function supportsGenerateContent(model: Model): boolean {
@@ -135,7 +135,7 @@ function isThinkingConfigRejection(err: unknown): boolean {
 }
 
 async function discoverAvailableModels(ai: GoogleGenAI, forceRefresh = false): Promise<string[]> {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY;
+  const apiKey = readSanitizedGeminiKey();
   if (!forceRefresh && cachedDiscoveredModels && cachedModelsApiKey === apiKey) {
     return cachedDiscoveredModels;
   }
@@ -168,6 +168,39 @@ async function discoverAvailableModels(ai: GoogleGenAI, forceRefresh = false): P
   }
 }
 
+function extractExactGoogleApiError(raw: string): {
+  parsedStatus?: number;
+  googleMessage?: string;
+  googleStatus?: string;
+} {
+  const trimmed = raw.trim();
+  const jsonStart = trimmed.indexOf('{');
+  const jsonEnd = trimmed.lastIndexOf('}');
+  if (jsonStart >= 0 && jsonEnd > jsonStart) {
+    try {
+      const parsed = JSON.parse(trimmed.slice(jsonStart, jsonEnd + 1)) as {
+        error?: { code?: number; message?: string; status?: string };
+        message?: string;
+      };
+      if (parsed?.error && typeof parsed.error === 'object') {
+        return {
+          parsedStatus: typeof parsed.error.code === 'number' ? parsed.error.code : undefined,
+          googleMessage:
+            typeof parsed.error.message === 'string' ? parsed.error.message.trim() : undefined,
+          googleStatus:
+            typeof parsed.error.status === 'string' ? parsed.error.status.trim() : undefined,
+        };
+      }
+      if (typeof parsed?.message === 'string') {
+        return { googleMessage: parsed.message.trim() };
+      }
+    } catch {
+      // Ignore non-JSON error payloads
+    }
+  }
+  return {};
+}
+
 function formatGeminiError(err: unknown): {
   status: number;
   message: string;
@@ -178,90 +211,74 @@ function formatGeminiError(err: unknown): {
   const errObj = err as { status?: number; code?: number; message?: string } | null;
   const raw = err instanceof Error ? err.message : String(err ?? '');
   const upper = raw.toUpperCase();
+  const extracted = extractExactGoogleApiError(raw);
+
   const numericStatus =
     typeof errObj?.status === 'number'
       ? errObj.status
       : typeof errObj?.code === 'number'
         ? errObj.code
-        : undefined;
+        : extracted.parsedStatus;
 
   if (raw.includes('Gemini API key is not configured')) {
     return {
       status: 500,
-      message: raw,
+      message: `HTTP 500: ${raw}`,
       rawError: raw,
       code: 'MISSING_API_KEY',
       retryable: false,
     };
   }
+
+  let status = numericStatus && numericStatus >= 400 && numericStatus < 600 ? numericStatus : 500;
+  let code = extracted.googleStatus || 'UPSTREAM_ERROR';
+  let retryable = false;
+
   if (
-    numericStatus === 403 ||
+    status === 401 ||
+    status === 403 ||
     upper.includes('API_KEY_INVALID') ||
-    upper.includes('PERMISSION_DENIED') ||
-    raw.includes('403')
+    upper.includes('PERMISSION_DENIED')
   ) {
-    return {
-      status: 403,
-      message:
-        'The Gemini API key appears invalid or lacks permission. Please verify your key in Settings > Secrets.',
-      rawError: raw,
-      code: 'AUTH_ERROR',
-      retryable: false,
-    };
-  }
-  if (
-    numericStatus === 429 ||
+    status = status === 401 ? 401 : 403;
+    code = 'AUTH_ERROR';
+  } else if (
+    status === 429 ||
     upper.includes('RESOURCE_EXHAUSTED') ||
-    upper.includes('RATE_LIMIT') ||
-    raw.includes('429')
+    upper.includes('RATE_LIMIT')
   ) {
-    return {
-      status: 429,
-      message: 'Gemini API rate limit reached (HTTP 429).',
-      rawError: raw,
-      code: 'RATE_LIMIT',
-      retryable: true,
-    };
-  }
-  if (
-    numericStatus === 503 ||
+    status = 429;
+    code = 'RATE_LIMIT';
+    retryable = true;
+  } else if (
+    status === 503 ||
     upper.includes('UNAVAILABLE') ||
     upper.includes('OVERLOADED') ||
-    upper.includes('HIGH DEMAND') ||
-    raw.includes('503')
+    upper.includes('HIGH DEMAND')
   ) {
-    return {
-      status: 503,
-      message: 'The AI model is temporarily experiencing high demand (HTTP 503).',
-      rawError: raw,
-      code: 'SERVICE_UNAVAILABLE',
-      retryable: true,
-    };
+    status = 503;
+    code = 'SERVICE_UNAVAILABLE';
+    retryable = true;
+  } else if (status === 404 || upper.includes('NOT_FOUND')) {
+    status = 404;
+    code = 'MODEL_NOT_FOUND';
+  } else if (status === 400 || upper.includes('INVALID_ARGUMENT')) {
+    status = 400;
+    code = 'INVALID_ARGUMENT';
   }
-  if (numericStatus === 404 || upper.includes('NOT_FOUND') || raw.includes('404')) {
-    return {
-      status: 404,
-      message: 'Model not available for this API key (HTTP 404).',
-      rawError: raw,
-      code: 'MODEL_NOT_FOUND',
-      retryable: false,
-    };
-  }
-  if (numericStatus === 400 || upper.includes('INVALID_ARGUMENT')) {
-    return {
-      status: 400,
-      message: 'The AI request could not be processed (HTTP 400). Please rephrase and try again.',
-      rawError: raw,
-      code: 'INVALID_ARGUMENT',
-      retryable: false,
-    };
-  }
+
+  const detail = extracted.googleMessage || raw.trim() || 'Unknown Gemini API error';
+  const statusTag = extracted.googleStatus ? ` (${extracted.googleStatus})` : '';
+  const message = detail.startsWith(`HTTP ${status}`)
+    ? detail
+    : `HTTP ${status}${statusTag}: ${detail}`;
+
   return {
-    status: numericStatus && numericStatus >= 400 && numericStatus < 600 ? numericStatus : 500,
-    message: 'Unable to complete your AI study request right now. Please try again in a moment.',
+    status,
+    message,
     rawError: raw,
-    code: 'INTERNAL_ERROR',
-    retryable: false,
+    code,
+    retryable,
   };
 }
 

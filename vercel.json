@@ -5,6 +5,10 @@
       "destination": "/api/supabase-proxy?path=:path*"
     },
     {
+      "source": "/api/ai/:path*",
+      "destination": "/api/ai?path=:path*"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
