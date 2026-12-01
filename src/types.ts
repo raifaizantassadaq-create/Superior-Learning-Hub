@@ -112,6 +112,7 @@ export interface ChatAttachment {
 
 export interface ChatMessage {
   id: string;
+  clientTempId?: string;
   senderId?: string;
   receiverId?: string;
   senderUsername: string;
@@ -119,6 +120,7 @@ export interface ChatMessage {
   timestamp: string;
   createdAt?: string;
   attachment?: ChatAttachment;
+  deliveryStatus?: 'sending' | 'sent' | 'failed';
 }
 
 export interface PeerContact {
@@ -134,15 +136,19 @@ export interface PeerContact {
 }
 
 export type CallSignalType =
+  | 'call-invite'
+  | 'call-accept'
   | 'ringing'
   | 'offer'
   | 'answer'
   | 'ice-candidate'
   | 'reject'
+  | 'call-end'
   | 'end';
 
 export interface CallSignalRecord {
   id?: string;
+  call_id?: string;
   caller_id: string;
   callee_id: string;
   call_type: 'audio' | 'video';

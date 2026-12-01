@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   AlertCircle,
+  Check,
+  Clock,
   Download,
   FileText,
   Image as ImageIcon,
@@ -163,7 +165,6 @@ export function ChatHubView({
   const [draft, setDraft] = useState('');
   const [pendingAttachment, setPendingAttachment] = useState<ChatAttachment | null>(null);
   const [uploadingFile, setUploadingFile] = useState(false);
-  const [sendingMessage, setSendingMessage] = useState(false);
   const [chatNotice, setChatNotice] = useState<string | null>(null);
 
   // Add Contact by @username modal state
@@ -365,28 +366,22 @@ export function ChatHubView({
     });
   };
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!activePeer || uploadingFile || sendingMessage || (!draft.trim() && !pendingAttachment)) {
+    if (!activePeer || uploadingFile || (!draft.trim() && !pendingAttachment)) {
       return;
     }
 
+    const peerId = activePeer.id;
     const textToSend = draft.trim();
     const attachmentToSend = pendingAttachment ?? undefined;
     setChatNotice(null);
     setDraft('');
     setPendingAttachment(null);
-    setSendingMessage(true);
 
-    try {
-      await onSendMessage(activePeer.id, textToSend, attachmentToSend);
-    } catch (err) {
+    void Promise.resolve(onSendMessage(peerId, textToSend, attachmentToSend)).catch((err) => {
       setChatNotice(err instanceof Error ? err.message : 'Message failed to send.');
-      setDraft(textToSend);
-      setPendingAttachment(attachmentToSend ?? null);
-    } finally {
-      setSendingMessage(false);
-    }
+    });
   };
 
   return (
@@ -663,9 +658,37 @@ export function ChatHubView({
                             </div>
                           )}
                         </div>
-                        <span className="text-[11px] text-[#8E849D] mt-1 tabular-nums">
-                          {msg.timestamp}
-                        </span>
+                        <div className="flex items-center gap-1.5 mt-1 text-[11px] text-[#8E849D] tabular-nums">
+                          <span>{msg.timestamp}</span>
+                          {isMe && (
+                            <span
+                              className={`inline-flex items-center gap-0.5 ${
+                                msg.deliveryStatus === 'failed'
+                                  ? 'text-red-600'
+                                  : msg.deliveryStatus === 'sending'
+                                    ? 'text-[#8E849D]'
+                                    : 'text-[#8C1D7D]'
+                              }`}
+                            >
+                              {msg.deliveryStatus === 'sending' ? (
+                                <>
+                                  <Clock className="w-3 h-3" />
+                                  <span>Sending</span>
+                                </>
+                              ) : msg.deliveryStatus === 'failed' ? (
+                                <>
+                                  <AlertCircle className="w-3 h-3" />
+                                  <span>Failed</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Check className="w-3 h-3" />
+                                  <span>Sent</span>
+                                </>
+                              )}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     );
                   })
@@ -763,16 +786,10 @@ export function ChatHubView({
                   />
                   <button
                     type="submit"
-                    disabled={
-                      uploadingFile || sendingMessage || (!draft.trim() && !pendingAttachment)
-                    }
+                    disabled={uploadingFile || (!draft.trim() && !pendingAttachment)}
                     className="px-4 py-2.5 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
-                    {sendingMessage ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4" />
-                    )}
+                    <Send className="w-4 h-4" />
                     Send
                   </button>
                 </form>

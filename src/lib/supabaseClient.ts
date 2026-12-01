@@ -48,26 +48,94 @@ function resolveSupabaseAnonKey(rawValue: unknown): string {
   return rawValue.trim().replace(/^["']|["']$/g, '').trim();
 }
 
+/**
+ * Routes HTTP REST/Auth/Storage requests through Vercel's `/api/supabase-proxy`
+ * in production while allowing Supabase Realtime WebSockets to connect directly
+ * to `wss://<project>.supabase.co/realtime/v1/websocket` with zero proxy latency.
+ */
+function createProxiedFetch(
+  directOrigin: string,
+  proxyBaseUrl: string,
+  anonKey: string
+): typeof fetch {
+  return (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const rawUrl =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
+
+    if (!rawUrl.startsWith(directOrigin)) {
+      return fetch(input, init);
+    }
+
+    const rewrittenUrl = `${proxyBaseUrl}${rawUrl.slice(directOrigin.length)}`;
+    const mergedHeaders = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined)
+    );
+    if (anonKey && !mergedHeaders.has('apikey')) {
+      mergedHeaders.set('apikey', anonKey);
+    }
+
+    if (input instanceof Request) {
+      const method = (init?.method ?? input.method ?? 'GET').toUpperCase();
+      const proxiedRequest = new Request(rewrittenUrl, {
+        method,
+        headers: mergedHeaders,
+        body:
+          init?.body !== undefined
+            ? init.body
+            : method !== 'GET' && method !== 'HEAD'
+              ? input.body
+              : undefined,
+        credentials: init?.credentials ?? input.credentials,
+        mode: init?.mode ?? input.mode,
+        cache: init?.cache ?? input.cache,
+        redirect: init?.redirect ?? input.redirect,
+        referrer: init?.referrer ?? input.referrer,
+        signal: init?.signal ?? input.signal,
+      });
+      return fetch(proxiedRequest);
+    }
+
+    return fetch(rewrittenUrl, {
+      ...init,
+      headers: mergedHeaders,
+    });
+  };
+}
+
 const usingDeployedProxy = shouldUseDeployedProxy();
 const directSupabaseUrl = resolveDirectSupabaseUrl(import.meta.env.VITE_SUPABASE_URL);
+const proxyBaseUrl =
+  typeof window !== 'undefined'
+    ? `${window.location.origin.replace(/\/+$/, '')}${SUPABASE_PROXY_PATH}`
+    : directSupabaseUrl;
 
-export const supabaseUrl = usingDeployedProxy
-  ? `${window.location.origin.replace(/\/+$/, '')}${SUPABASE_PROXY_PATH}`
-  : directSupabaseUrl;
+export const supabaseUrl = directSupabaseUrl;
+export const supabaseRestProxyUrl = usingDeployedProxy ? proxyBaseUrl : directSupabaseUrl;
+export const supabaseRealtimeWsUrl = `${directSupabaseUrl.replace(/^https:/i, 'wss:')}/realtime/v1/websocket`;
 
 const supabaseAnonKey = resolveSupabaseAnonKey(import.meta.env.VITE_SUPABASE_ANON_KEY);
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+export const isSupabaseConfigured = Boolean(directSupabaseUrl && supabaseAnonKey);
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey, {
+  ? createClient(directSupabaseUrl, supabaseAnonKey, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
       },
+      realtime: {
+        params: {
+          eventsPerSecond: 20,
+        },
+      },
       ...(usingDeployedProxy
         ? {
             global: {
+              fetch: createProxiedFetch(directSupabaseUrl, proxyBaseUrl, supabaseAnonKey),
               headers: {
                 apikey: supabaseAnonKey,
               },

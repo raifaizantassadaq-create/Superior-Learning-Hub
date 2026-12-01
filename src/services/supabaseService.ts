@@ -1,4 +1,4 @@
-import type { User } from '@supabase/supabase-js';
+import type { RealtimeChannel, User } from '@supabase/supabase-js';
 import {
   formatSupabaseAuthError,
   getSupabaseClient,
@@ -211,6 +211,7 @@ export function mapRawMessageRow(
     timestamp: formatTimestampLabel(row.created_at),
     createdAt: row.created_at ?? undefined,
     attachment,
+    deliveryStatus: 'sent',
   };
 }
 
@@ -752,6 +753,129 @@ export async function sendMessageToSupabase(params: {
   return mapRawMessageRow(data as RawMessageRow, params.senderUsername);
 }
 
+export function buildConversationRoomId(userA: string, userB: string): string {
+  return [userA, userB].sort().join('_');
+}
+
+export interface BroadcastChatPayload {
+  id: string;
+  clientTempId?: string;
+  sender_id: string;
+  receiver_id: string;
+  sender_username: string;
+  content: string;
+  file_url?: string | null;
+  file_name?: string | null;
+  file_type?: string | null;
+  file_size?: string | null;
+  created_at: string;
+}
+
+const activeChatRoomChannels = new Map<string, RealtimeChannel>();
+
+function waitForChannelSubscribed(channel: RealtimeChannel, timeoutMs = 4500): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(ok);
+    };
+
+    const timer = window.setTimeout(() => finish(false), timeoutMs);
+
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        finish(true);
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        finish(false);
+      }
+    });
+  });
+}
+
+export function subscribeToConversationRoom(
+  chatId: string,
+  onMessage: (payload: BroadcastChatPayload) => void
+): () => void {
+  if (!supabase || !chatId) {
+    return () => {};
+  }
+
+  const client = supabase;
+  const channelName = `room:${chatId}`;
+
+  const existing = activeChatRoomChannels.get(channelName);
+  if (existing) {
+    void client.removeChannel(existing);
+    activeChatRoomChannels.delete(channelName);
+  }
+
+  const channel = client.channel(channelName, {
+    config: {
+      broadcast: {
+        self: false,
+        ack: false,
+      },
+    },
+  });
+
+  channel.on('broadcast', { event: 'new-message' }, (envelope) => {
+    const data = envelope?.payload as BroadcastChatPayload | undefined;
+    if (data && data.sender_id && data.receiver_id) {
+      onMessage(data);
+    }
+  });
+
+  channel.subscribe();
+  activeChatRoomChannels.set(channelName, channel);
+
+  return () => {
+    if (activeChatRoomChannels.get(channelName) === channel) {
+      activeChatRoomChannels.delete(channelName);
+    }
+    void client.removeChannel(channel);
+  };
+}
+
+export async function broadcastConversationMessage(
+  chatId: string,
+  payload: BroadcastChatPayload
+): Promise<void> {
+  if (!supabase || !chatId) return;
+
+  const client = supabase;
+  const channelName = `room:${chatId}`;
+  const existing = activeChatRoomChannels.get(channelName);
+
+  if (existing) {
+    await existing.send({
+      type: 'broadcast',
+      event: 'new-message',
+      payload,
+    });
+    return;
+  }
+
+  // Fallback ephemeral channel if sender hasn't mounted the room listener yet
+  const tempChannel = client.channel(channelName, {
+    config: { broadcast: { self: false, ack: false } },
+  });
+  try {
+    const ok = await waitForChannelSubscribed(tempChannel, 3500);
+    if (ok) {
+      await tempChannel.send({
+        type: 'broadcast',
+        event: 'new-message',
+        payload,
+      });
+    }
+  } finally {
+    void client.removeChannel(tempChannel);
+  }
+}
+
 export function subscribeToUserMessages(
   userId: string,
   onInsert: (row: RawMessageRow) => void
@@ -799,8 +923,156 @@ export function subscribeToUserMessages(
 }
 
 // ============================================================================
-// 4. LIVE WEBRTC CALL SIGNALING (public.call_signals)
+// 4. LIVE WEBRTC CALL SIGNALING (Supabase Realtime Broadcast Channels)
+//    - Personal ring inbox: `calls:<targetUserId>`
+//    - Active call room:    `call-session:<callId>`
 // ============================================================================
+
+export type WebRTCBroadcastEvent =
+  | 'call-invite'
+  | 'call-accept'
+  | 'offer'
+  | 'answer'
+  | 'ice-candidate'
+  | 'call-end';
+
+export interface WebRTCBroadcastPayload {
+  callId: string;
+  senderId: string;
+  targetId: string;
+  callType: 'audio' | 'video';
+  senderName?: string;
+  senderUsername?: string;
+  senderAvatar?: string;
+  sdp?: RTCSessionDescriptionInit;
+  candidate?: RTCIceCandidateInit;
+  reason?: 'declined' | 'ended' | 'busy';
+}
+
+export function subscribeToUserCallInbox(
+  userId: string,
+  onEvent: (event: WebRTCBroadcastEvent, payload: WebRTCBroadcastPayload) => void
+): () => void {
+  if (!supabase || !isValidUuid(userId)) {
+    return () => {};
+  }
+
+  const client = supabase;
+  const channel = client.channel(`calls:${userId}`, {
+    config: {
+      broadcast: {
+        self: false,
+        ack: false,
+      },
+    },
+  });
+
+  const events: WebRTCBroadcastEvent[] = ['call-invite', 'call-accept', 'call-end'];
+  for (const eventName of events) {
+    channel.on('broadcast', { event: eventName }, (envelope) => {
+      const data = envelope?.payload as WebRTCBroadcastPayload | undefined;
+      if (data && data.callId && data.senderId) {
+        onEvent(eventName, data);
+      }
+    });
+  }
+
+  channel.subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
+export async function sendUserCallInboxSignal(
+  targetUserId: string,
+  event: WebRTCBroadcastEvent,
+  payload: WebRTCBroadcastPayload
+): Promise<void> {
+  if (!supabase || !isValidUuid(targetUserId)) return;
+
+  const client = supabase;
+  const channel = client.channel(`calls:${targetUserId}`, {
+    config: {
+      broadcast: {
+        self: false,
+        ack: false,
+      },
+    },
+  });
+
+  try {
+    const subscribed = await waitForChannelSubscribed(channel, 4500);
+    if (subscribed) {
+      await channel.send({
+        type: 'broadcast',
+        event,
+        payload,
+      });
+    }
+  } finally {
+    // Allow socket frame flush before removing ephemeral target inbox channel
+    window.setTimeout(() => {
+      void client.removeChannel(channel);
+    }, 350);
+  }
+}
+
+export interface CallSessionChannelHandle {
+  callId: string;
+  send: (event: WebRTCBroadcastEvent, payload: WebRTCBroadcastPayload) => Promise<void>;
+  close: () => void;
+}
+
+export async function joinCallSessionChannel(
+  callId: string,
+  onEvent: (event: WebRTCBroadcastEvent, payload: WebRTCBroadcastPayload) => void
+): Promise<CallSessionChannelHandle | null> {
+  if (!supabase || !callId) return null;
+
+  const client = supabase;
+  const channel = client.channel(`call-session:${callId}`, {
+    config: {
+      broadcast: {
+        self: false,
+        ack: false,
+      },
+    },
+  });
+
+  const events: WebRTCBroadcastEvent[] = [
+    'call-accept',
+    'offer',
+    'answer',
+    'ice-candidate',
+    'call-end',
+  ];
+
+  for (const eventName of events) {
+    channel.on('broadcast', { event: eventName }, (envelope) => {
+      const data = envelope?.payload as WebRTCBroadcastPayload | undefined;
+      if (data && data.callId === callId) {
+        onEvent(eventName, data);
+      }
+    });
+  }
+
+  await waitForChannelSubscribed(channel, 5000);
+
+  return {
+    callId,
+    send: async (event, payload) => {
+      await channel.send({
+        type: 'broadcast',
+        event,
+        payload,
+      });
+    },
+    close: () => {
+      void client.removeChannel(channel);
+    },
+  };
+}
 
 export async function sendCallSignalToSupabase(params: {
   callerId: string;

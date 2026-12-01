@@ -40,6 +40,8 @@ import { StudyPlannerView } from './components/StudyPlannerView';
 import { useWebRTCCall } from './hooks/useWebRTCCall';
 import { supabase } from './lib/supabaseClient';
 import {
+  broadcastConversationMessage,
+  buildConversationRoomId,
   createCommunityPostInSupabase,
   createFeedbackInSupabase,
   createLostFoundInSupabase,
@@ -50,12 +52,14 @@ import {
   fetchLostFoundFromSupabase,
   fetchProfileByUserId,
   fetchProfilePeerById,
+  formatTimestampLabel,
   isValidUuid,
   loadAddedContactsAndHistory,
   mapRawMessageRow,
   persistAddedContact,
   sendMessageToSupabase,
   signOutStudent,
+  subscribeToConversationRoom,
   subscribeToUserMessages,
   updateAdminUserStatusInSupabase,
   updateCommunityPostInSupabase,
@@ -248,13 +252,80 @@ export default function App() {
     };
   }, [hydrateSupabaseWorkspace]);
 
-  // Subscribe to Supabase Realtime INSERT events on public.messages
-  useEffect(() => {
-    if (!isSupabaseAuthenticated || !isValidUuid(profile.id)) return;
-    const currentUserId = profile.id;
-    const currentUsername = profile.username;
+  const peerRoomIdsKey = useMemo(() => {
+    if (!isSupabaseAuthenticated || !isValidUuid(profile.id)) return '';
+    return peers
+      .map((p) => p.id)
+      .filter((id) => isValidUuid(id) && id !== profile.id)
+      .sort()
+      .slice(0, 25)
+      .join(',');
+  }, [isSupabaseAuthenticated, peers, profile.id]);
 
-    const unsubscribe = subscribeToUserMessages(currentUserId, async (row) => {
+  // Helper to idempotently merge & reconcile Broadcast / postgres_changes messages without duplicates
+  const upsertPeerMessage = useCallback(
+    (
+      peerId: string,
+      incoming: import('./types').ChatMessage,
+      isOutgoing: boolean
+    ) => {
+      setPeers((prev) =>
+        prev.map((p) => {
+          if (p.id !== peerId) return p;
+
+          // 1. Exact ID or clientTempId match -> upgrade in place (e.g., optimistic/broadcast -> confirmed DB row)
+          const existingIdx = p.messages.findIndex(
+            (m) =>
+              m.id === incoming.id ||
+              (incoming.clientTempId &&
+                (m.id === incoming.clientTempId || m.clientTempId === incoming.clientTempId)) ||
+              // Reconcile an optimistic/broadcast message arriving right before postgres_changes DB row
+              (m.id.startsWith('optimistic-') &&
+                !incoming.id.startsWith('optimistic-') &&
+                m.senderId === incoming.senderId &&
+                m.text === incoming.text &&
+                (m.attachment?.url ?? '') === (incoming.attachment?.url ?? '') &&
+                Math.abs(
+                  new Date(m.createdAt ?? 0).getTime() -
+                    new Date(incoming.createdAt ?? Date.now()).getTime()
+                ) < 15000)
+          );
+
+          if (existingIdx >= 0) {
+            const nextMessages = [...p.messages];
+            const prevMsg = nextMessages[existingIdx];
+            nextMessages[existingIdx] = {
+              ...prevMsg,
+              ...incoming,
+              clientTempId: prevMsg.clientTempId ?? incoming.clientTempId,
+              deliveryStatus: incoming.deliveryStatus ?? 'sent',
+            };
+            return { ...p, messages: nextMessages };
+          }
+
+          return {
+            ...p,
+            unreadCount:
+              !isOutgoing && activeTabRef.current !== 'chat' ? p.unreadCount + 1 : p.unreadCount,
+            messages: [...p.messages, incoming],
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const handleIncomingRealtimeRow = useCallback(
+    async (
+      row: import('./services/supabaseService').RawMessageRow & {
+        clientTempId?: string;
+        sender_username?: string;
+      }
+    ) => {
+      const currentUserId = profile.id;
+      const currentUsername = profile.username;
+      if (!currentUserId) return;
+
       const isOutgoing = row.sender_id === currentUserId;
       const peerId = isOutgoing ? row.receiver_id : row.sender_id;
       if (!peerId || peerId === currentUserId) return;
@@ -262,20 +333,11 @@ export default function App() {
       const existingPeer = peersRef.current.find((p) => p.id === peerId);
 
       if (existingPeer) {
-        const mapped = mapRawMessageRow(row, isOutgoing ? currentUsername : existingPeer.username);
-        setPeers((prev) =>
-          prev.map((p) => {
-            if (p.id !== peerId) return p;
-            // Idempotent dedupe by message id
-            if (p.messages.some((m) => m.id === mapped.id)) return p;
-            return {
-              ...p,
-              unreadCount:
-                !isOutgoing && activeTabRef.current !== 'chat' ? p.unreadCount + 1 : p.unreadCount,
-              messages: [...p.messages, mapped],
-            };
-          })
-        );
+        const mapped = {
+          ...mapRawMessageRow(row, isOutgoing ? currentUsername : existingPeer.username),
+          clientTempId: row.clientTempId,
+        };
+        upsertPeerMessage(peerId, mapped, isOutgoing);
         return;
       }
 
@@ -283,12 +345,23 @@ export default function App() {
       const fetchedPeer = await fetchProfilePeerById(peerId);
       if (!fetchedPeer) return;
       await persistAddedContact(currentUserId, fetchedPeer.id);
-      const mapped = mapRawMessageRow(row, isOutgoing ? currentUsername : fetchedPeer.username);
+      const mapped = {
+        ...mapRawMessageRow(row, isOutgoing ? currentUsername : fetchedPeer.username),
+        clientTempId: row.clientTempId,
+      };
 
       setPeers((prev) => {
         const alreadyAdded = prev.find((p) => p.id === fetchedPeer.id);
         if (alreadyAdded) {
-          if (alreadyAdded.messages.some((m) => m.id === mapped.id)) return prev;
+          if (
+            alreadyAdded.messages.some(
+              (m) =>
+                m.id === mapped.id ||
+                (mapped.clientTempId && m.clientTempId === mapped.clientTempId)
+            )
+          ) {
+            return prev;
+          }
           return prev.map((p) =>
             p.id === fetchedPeer.id ? { ...p, messages: [...p.messages, mapped] } : p
           );
@@ -302,12 +375,36 @@ export default function App() {
           ...prev,
         ];
       });
-    });
+    },
+    [profile.id, profile.username, upsertPeerMessage]
+  );
 
+  // 1) Subscribe to Supabase Realtime postgres_changes INSERT events on public.messages
+  useEffect(() => {
+    if (!isSupabaseAuthenticated || !isValidUuid(profile.id)) return;
+    const unsubscribe = subscribeToUserMessages(profile.id, (row) => {
+      void handleIncomingRealtimeRow(row);
+    });
     return () => {
       unsubscribe();
     };
-  }, [isSupabaseAuthenticated, profile.id, profile.username]);
+  }, [handleIncomingRealtimeRow, isSupabaseAuthenticated, profile.id]);
+
+  // 2) Subscribe to per-conversation Supabase Realtime Broadcast channels (`room:<chatId>`)
+  //    for instantaneous (<50ms) delivery without waiting for DB replication
+  useEffect(() => {
+    if (!isSupabaseAuthenticated || !isValidUuid(profile.id) || !peerRoomIdsKey) return;
+    const peerIds = peerRoomIdsKey.split(',').filter(Boolean);
+    const unsubscribers = peerIds.map((peerId) => {
+      const chatId = buildConversationRoomId(profile.id!, peerId);
+      return subscribeToConversationRoom(chatId, (payload) => {
+        void handleIncomingRealtimeRow(payload);
+      });
+    });
+    return () => {
+      unsubscribers.forEach((unsub) => unsub());
+    };
+  }, [handleIncomingRealtimeRow, isSupabaseAuthenticated, peerRoomIdsKey, profile.id]);
 
   const unreadNotificationsCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
@@ -447,30 +544,87 @@ export default function App() {
 
   const handleSendMessage = useCallback(
     async (peerId: string, text: string, attachment?: ChatAttachment) => {
+      const nowIso = new Date().toISOString();
+      const nowLabel = formatTimestampLabel(nowIso);
+
       if (isSupabaseAuthenticated && isValidUuid(profile.id) && isValidUuid(peerId)) {
-        const saved = await sendMessageToSupabase({
+        const tempId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+        // 1. Optimistic local UI append (<50ms instant feedback)
+        const optimisticMsg: import('./types').ChatMessage = {
+          id: tempId,
+          clientTempId: tempId,
           senderId: profile.id,
           receiverId: peerId,
           senderUsername: profile.username,
           text,
+          timestamp: nowLabel,
+          createdAt: nowIso,
           attachment,
-        });
+          deliveryStatus: 'sending',
+        };
 
         setPeers((prev) =>
-          prev.map((p) => {
-            if (p.id !== peerId) return p;
-            if (p.messages.some((m) => m.id === saved.id)) return p;
-            return {
-              ...p,
-              unreadCount: 0,
-              messages: [...p.messages, saved],
-            };
-          })
+          prev.map((p) =>
+            p.id === peerId
+              ? { ...p, unreadCount: 0, messages: [...p.messages, optimisticMsg] }
+              : p
+          )
         );
+
+        // 2. Broadcast immediately on `room:<chatId>` so peer receives it without waiting for DB replication
+        const chatId = buildConversationRoomId(profile.id, peerId);
+        void broadcastConversationMessage(chatId, {
+          id: tempId,
+          clientTempId: tempId,
+          sender_id: profile.id,
+          receiver_id: peerId,
+          sender_username: profile.username,
+          content: text,
+          file_url: attachment?.url ?? null,
+          file_name: attachment?.name ?? null,
+          file_type: attachment?.mimeType ?? attachment?.fileType ?? null,
+          file_size: attachment?.size ?? null,
+          created_at: nowIso,
+        });
+
+        // 3. Persist authoritatively to public.messages and reconcile optimistic message -> 'sent'
+        try {
+          const saved = await sendMessageToSupabase({
+            senderId: profile.id,
+            receiverId: peerId,
+            senderUsername: profile.username,
+            text,
+            attachment,
+          });
+
+          upsertPeerMessage(
+            peerId,
+            {
+              ...saved,
+              clientTempId: tempId,
+              deliveryStatus: 'sent',
+            },
+            true
+          );
+        } catch (err) {
+          setPeers((prev) =>
+            prev.map((p) =>
+              p.id === peerId
+                ? {
+                    ...p,
+                    messages: p.messages.map((m) =>
+                      m.id === tempId ? { ...m, deliveryStatus: 'failed' } : m
+                    ),
+                  }
+                : p
+            )
+          );
+          throw err;
+        }
         return;
       }
 
-      const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       setPeers((prev) =>
         prev.map((p) => {
           if (p.id !== peerId) return p;
@@ -483,15 +637,17 @@ export default function App() {
                 id: `msg-${Date.now()}`,
                 senderUsername: profile.username,
                 text,
-                timestamp: now,
+                timestamp: nowLabel,
+                createdAt: nowIso,
                 attachment,
+                deliveryStatus: 'sent',
               },
             ],
           };
         })
       );
     },
-    [isSupabaseAuthenticated, profile.id, profile.username]
+    [isSupabaseAuthenticated, profile.id, profile.username, upsertPeerMessage]
   );
 
   const handleMarkPeerRead = useCallback((peerId: string) => {
