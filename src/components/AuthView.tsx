@@ -42,7 +42,7 @@ export function AuthView({
   const [university, setUniversity] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [rawUsername, setRawUsername] = useState('hamza_cs');
+  const [rawUsername, setRawUsername] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
@@ -53,7 +53,7 @@ export function AuthView({
   const [usernameStatus, setUsernameStatus] = useState<{
     state: 'empty' | 'invalid' | 'checking' | 'taken' | 'available';
     label: string;
-  }>({ state: 'available', label: 'Available ✓' });
+  }>({ state: 'empty', label: 'Enter a unique handle' });
 
   useEffect(() => {
     if (mode !== 'signup') return;
