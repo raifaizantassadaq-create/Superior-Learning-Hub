@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, ThinkingLevel, Type, type Model } from '@google/genai';
+import { GoogleGenAI, Type, type Model } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -10,8 +10,8 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 
 const PREFERRED_MODEL_PRIORITY = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
 ] as const;
 
 const ALLOWED_GEMINI_MODELS = new Set<string>(PREFERRED_MODEL_PRIORITY);
@@ -103,25 +103,10 @@ function sortModelsByPriority(models: string[]): string[] {
 }
 
 /**
- * Minimizes internal reasoning latency per model family:
- * - Gemini 2.5 series: thinkingBudget: 0
- * - Gemini 3.1 Flash Lite: ThinkingLevel.MINIMAL
- * - Gemini 3 / Gemini 4 series: ThinkingLevel.LOW
+ * Minimizes internal reasoning latency using thinkingBudget: 0.
  * Automatically falls back without thinkingConfig if a model rejects it.
  */
-function buildLowLatencyThinkingConfig(
-  model: string
-): { thinkingBudget?: number; thinkingLevel?: ThinkingLevel } | undefined {
-  const lower = model.toLowerCase();
-  if (lower.startsWith('gemini-2.5-')) {
-    return { thinkingBudget: 0 };
-  }
-  if (lower.includes('3.1-flash-lite')) {
-    return { thinkingLevel: ThinkingLevel.MINIMAL };
-  }
-  if (lower.startsWith('gemini-3') || lower.startsWith('gemini-4')) {
-    return { thinkingLevel: ThinkingLevel.LOW };
-  }
+function buildLowLatencyThinkingConfig(): { thinkingBudget: number } {
   return { thinkingBudget: 0 };
 }
 
@@ -532,7 +517,7 @@ async function startServer() {
 
       const ai = getGeminiClient();
       selectedModel = await resolveSelectedModel(ai, (req.body as { model?: string })?.model);
-      const thinkingConfig = buildLowLatencyThinkingConfig(selectedModel);
+      const thinkingConfig = buildLowLatencyThinkingConfig();
 
       const startStream = async (useThinkingConfig: boolean) =>
         ai.models.generateContentStream({
@@ -662,7 +647,7 @@ async function startServer() {
 
       const ai = getGeminiClient();
       selectedModel = await resolveSelectedModel(ai, (req.body as { model?: string })?.model);
-      const thinkingConfig = buildLowLatencyThinkingConfig(selectedModel);
+      const thinkingConfig = buildLowLatencyThinkingConfig();
 
       let response;
       try {
@@ -784,7 +769,7 @@ async function startServer() {
 
       const ai = getGeminiClient();
       selectedModel = await resolveSelectedModel(ai, model);
-      const thinkingConfig = buildLowLatencyThinkingConfig(selectedModel);
+      const thinkingConfig = buildLowLatencyThinkingConfig();
 
       const quizContents = `Generate ${requestedCount} unique, concise ${validDifficulty}-level MCQs on "${cleanTopic}".${batchFocusHint} Keep stems brief (1 sentence), provide 4 concise options, set correctAnswer to the exact right option string, correctIndex (0-3), and give a crisp 1-sentence explanation (<=20 words).${avoidClause}`;
 
