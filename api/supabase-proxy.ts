@@ -1,21 +1,20 @@
-const UPSTREAM_HOST = 'jrmnrwuzsvngusfztskh.supabase.co';
-const UPSTREAM_ORIGIN = `https://${UPSTREAM_HOST}`;
+const UPSTREAM_ORIGIN = 'https://jrmnrwuzsvngusfztskh.supabase.co';
 
-const ALLOWED_REQUEST_HEADERS = [
-  'apikey',
-  'authorization',
-  'content-type',
-  'prefer',
-  'accept',
-  'accept-profile',
-  'content-profile',
-  'x-client-info',
-  'x-supabase-api-version',
-  'x-upsert',
-  'cache-control',
-  'range',
-  'if-none-match',
-  'if-modified-since',
+const ALLOWED_REQUEST_HEADERS: Array<[string, string]> = [
+  ['apikey', 'apikey'],
+  ['authorization', 'Authorization'],
+  ['content-type', 'Content-Type'],
+  ['prefer', 'Prefer'],
+  ['accept', 'Accept'],
+  ['accept-profile', 'Accept-Profile'],
+  ['content-profile', 'Content-Profile'],
+  ['x-client-info', 'x-client-info'],
+  ['x-supabase-api-version', 'x-supabase-api-version'],
+  ['x-upsert', 'x-upsert'],
+  ['cache-control', 'Cache-Control'],
+  ['range', 'Range'],
+  ['if-none-match', 'If-None-Match'],
+  ['if-modified-since', 'If-Modified-Since'],
 ];
 
 const STRIPPED_RESPONSE_HEADERS = new Set([
@@ -31,65 +30,81 @@ const STRIPPED_RESPONSE_HEADERS = new Set([
   'upgrade',
 ]);
 
-// Disable Vercel's automatic JSON body parser so both JSON and binary uploads (up to 50MB) pass through intact
+// Disable Vercel's automatic body parser so both JSON and binary uploads pass through cleanly
 export const config = {
   api: {
     bodyParser: false,
   },
 };
 
-function toNodeBuffer(arrayBuffer: ArrayBuffer): unknown {
-  const globalWithBuffer = globalThis as {
-    Buffer?: { from: (input: ArrayBuffer | Uint8Array) => unknown };
-  };
-  return globalWithBuffer.Buffer
-    ? globalWithBuffer.Buffer.from(arrayBuffer)
-    : new Uint8Array(arrayBuffer);
+interface NodeBufferStatic {
+  isBuffer?: (value: unknown) => boolean;
+  from: (input: ArrayBuffer | Uint8Array | string) => Uint8Array;
+  concat: (list: Uint8Array[]) => Uint8Array;
 }
 
-function concatUint8Arrays(chunks: Uint8Array[]): Uint8Array {
-  const totalLength = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
-  const merged = new Uint8Array(totalLength);
+function getNodeBuffer(): NodeBufferStatic | undefined {
+  return (globalThis as { Buffer?: NodeBufferStatic }).Buffer;
+}
+
+function isBinaryBuffer(value: unknown): value is Uint8Array {
+  if (value instanceof Uint8Array) return true;
+  const NodeBuffer = getNodeBuffer();
+  return Boolean(NodeBuffer?.isBuffer?.(value));
+}
+
+function toBuffer(arrayBuffer: ArrayBuffer): Uint8Array {
+  const NodeBuffer = getNodeBuffer();
+  return NodeBuffer ? NodeBuffer.from(arrayBuffer) : new Uint8Array(arrayBuffer);
+}
+
+function concatChunks(chunks: Uint8Array[]): Uint8Array {
+  const NodeBuffer = getNodeBuffer();
+  if (NodeBuffer?.concat) {
+    return NodeBuffer.concat(chunks);
+  }
+  const total = chunks.reduce((sum, c) => sum + c.byteLength, 0);
+  const out = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) {
-    merged.set(chunk, offset);
+    out.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return merged;
+  return out;
 }
 
-async function readRequestBody(req: any): Promise<Uint8Array | string | undefined> {
+async function readRequestBody(req: any): Promise<BodyInit | undefined> {
   const method = String(req.method || 'GET').toUpperCase();
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
     return undefined;
   }
 
-  // If body was already parsed by a runtime middleware
-  if (req.body !== undefined && req.body !== null && req.readableEnded) {
-    if (typeof req.body === 'string') return req.body;
-    if (req.body instanceof Uint8Array) return req.body;
+  // 1. If body is already provided as string or Buffer/Uint8Array, pass as-is
+  if (typeof req.body === 'string') {
+    return req.body.length > 0 ? req.body : undefined;
+  }
+  if (isBinaryBuffer(req.body)) {
+    return req.body.byteLength > 0 ? (req.body as unknown as BodyInit) : undefined;
+  }
+
+  // 2. If body was pre-parsed as a plain JS object, serialize with JSON.stringify
+  if (req.body !== undefined && req.body !== null && typeof req.body === 'object') {
     return JSON.stringify(req.body);
   }
 
-  // Stream raw request bytes (supports JSON, form-data, and binary storage uploads)
-  if (typeof req[Symbol.asyncIterator] === 'function') {
+  // 3. Otherwise read raw stream chunks into a Buffer
+  if (!req.readableEnded && typeof req[Symbol.asyncIterator] === 'function') {
     const chunks: Uint8Array[] = [];
     for await (const chunk of req) {
       if (typeof chunk === 'string') {
         chunks.push(new TextEncoder().encode(chunk));
-      } else if (chunk instanceof Uint8Array) {
+      } else if (isBinaryBuffer(chunk)) {
         chunks.push(chunk);
       }
     }
     if (chunks.length > 0) {
-      return concatUint8Arrays(chunks);
+      return concatChunks(chunks) as unknown as BodyInit;
     }
-  }
-
-  if (req.body !== undefined && req.body !== null) {
-    if (typeof req.body === 'string') return req.body;
-    if (req.body instanceof Uint8Array) return req.body;
-    return JSON.stringify(req.body);
   }
 
   return undefined;
@@ -108,7 +123,8 @@ function setCorsHeaders(req: any, res: any): void {
 }
 
 function buildTargetUrl(req: any): URL {
-  const parsedIncoming = new URL(req.url || '/api/supabase-proxy', 'http://localhost');
+  const rawUrl = typeof req.url === 'string' ? req.url : '/api/supabase-proxy';
+  const parsedIncoming = new URL(rawUrl, 'http://localhost');
 
   let rawSubPath = '';
   const queryPath = req.query?.path;
@@ -117,7 +133,7 @@ function buildTargetUrl(req: any): URL {
   } else if (typeof queryPath === 'string' && queryPath.trim()) {
     rawSubPath = queryPath;
   } else {
-    rawSubPath = parsedIncoming.pathname.replace(/^\/(?:api\/)?supabase-proxy\/?/, '');
+    rawSubPath = parsedIncoming.pathname.replace(/^\/api\/supabase-proxy\/?/, '');
   }
 
   const sanitizedSegments = rawSubPath
@@ -125,9 +141,9 @@ function buildTargetUrl(req: any): URL {
     .map((segment) => segment.trim())
     .filter((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
 
-  const targetUrl = new URL(`/${sanitizedSegments.join('/')}`, UPSTREAM_ORIGIN);
+  const targetUrl = new URL(`/${sanitizedSegments.join('/')}`, `${UPSTREAM_ORIGIN}/`);
 
-  // Preserve all remaining query parameters (select, username, eq filters, etc.)
+  // Preserve all query parameters except the synthetic `path` rewrite param
   parsedIncoming.searchParams.forEach((value, key) => {
     if (key === 'path') return;
     targetUrl.searchParams.append(key, value);
@@ -144,40 +160,45 @@ function buildTargetUrl(req: any): URL {
 export default async function handler(req: any, res: any) {
   setCorsHeaders(req, res);
 
-  if (String(req.method || '').toUpperCase() === 'OPTIONS') {
+  const method = String(req.method || 'GET').toUpperCase();
+  if (method === 'OPTIONS') {
     return res.status(204).end();
   }
 
   let targetUrl: URL;
   try {
     targetUrl = buildTargetUrl(req);
-  } catch (err) {
+  } catch (err: any) {
     return res.status(400).json({
-      error: 'Bad Request',
-      message: err instanceof Error ? err.message : 'Invalid proxy path.',
+      message: err?.message || 'Invalid proxy path.',
+      code: 'INVALID_PROXY_PATH',
     });
   }
 
-  const upstreamHeaders = new Headers();
-  upstreamHeaders.set('Host', UPSTREAM_HOST);
-
+  // Construct clean outgoing headers — explicitly excluding host, connection, content-length, accept-encoding
+  const outgoingHeaders: Record<string, string> = {};
   const incomingHeaders = (req.headers ?? {}) as Record<string, string | string[] | undefined>;
-  for (const headerName of ALLOWED_REQUEST_HEADERS) {
-    const rawVal = incomingHeaders[headerName];
+
+  for (const [incomingKey, outgoingKey] of ALLOWED_REQUEST_HEADERS) {
+    const rawVal = incomingHeaders[incomingKey];
     const headerVal = Array.isArray(rawVal) ? rawVal.join(', ') : rawVal;
     if (typeof headerVal === 'string' && headerVal.trim() !== '') {
-      upstreamHeaders.set(headerName, headerVal);
+      outgoingHeaders[outgoingKey] = headerVal;
     }
   }
 
   try {
     const body = await readRequestBody(req);
-    const method = String(req.method || 'GET').toUpperCase();
+
+    // Ensure Content-Type is set if we serialized a JSON object body without a Content-Type header
+    if (typeof body === 'string' && !outgoingHeaders['Content-Type']) {
+      outgoingHeaders['Content-Type'] = 'application/json';
+    }
 
     const upstreamResponse = await fetch(targetUrl.toString(), {
       method,
-      headers: upstreamHeaders,
-      body: body as BodyInit | undefined,
+      headers: outgoingHeaders,
+      body,
       redirect: 'manual',
     });
 
@@ -198,12 +219,11 @@ export default async function handler(req: any, res: any) {
     }
 
     const arrayBuffer = await upstreamResponse.arrayBuffer();
-    const buffer = toNodeBuffer(arrayBuffer);
-    return res.status(upstreamResponse.status).send(buffer);
-  } catch (err) {
+    return res.status(upstreamResponse.status).send(toBuffer(arrayBuffer));
+  } catch (err: any) {
     return res.status(502).json({
-      error: 'Upstream Proxy Error',
-      message: err instanceof Error ? err.message : 'Failed to reach upstream Supabase server.',
+      message: err?.cause?.message || err?.message || 'Upstream fetch failed',
+      code: err?.cause?.code || 'PROXY_ERROR',
     });
   }
 }
