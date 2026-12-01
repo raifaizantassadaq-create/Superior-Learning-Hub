@@ -267,14 +267,14 @@ export async function upsertUserProfile(params: {
     avatar_url: params.avatarUrl ?? '',
   };
 
-  const { data, error } = await client
+  const { data, error, status } = await client
     .from('profiles')
     .upsert(payload, { onConflict: 'id' })
     .select('*')
     .single();
 
   if (error) {
-    throw new Error(error.message || 'Could not save student profile.');
+    throw new Error(formatSupabaseAuthError({ ...error, status }, 'Could not save student profile.'));
   }
 
   return data as ProfileRow;
@@ -532,7 +532,7 @@ export async function lookupProfileByUsername(rawUsername: string): Promise<Peer
   }
 
   const atForm = `@${body}`;
-  const { data, error } = await client
+  const { data, error, status } = await client
     .from('profiles')
     .select('*')
     .in('username', [atForm, body])
@@ -540,7 +540,7 @@ export async function lookupProfileByUsername(rawUsername: string): Promise<Peer
     .maybeSingle();
 
   if (error) {
-    throw new Error(error.message || 'Could not look up that @username.');
+    throw new Error(formatSupabaseAuthError({ ...error, status }, 'Could not look up that @username.'));
   }
   if (!data) return null;
 
@@ -695,8 +695,10 @@ export async function uploadChatAttachmentToSupabase(
 
   if (uploadError) {
     throw new Error(
-      uploadError.message ||
+      formatSupabaseAuthError(
+        uploadError,
         'Upload failed. Ensure the "chat-attachments" bucket exists and permits authenticated uploads.'
+      )
     );
   }
 
@@ -736,14 +738,14 @@ export async function sendMessageToSupabase(params: {
     file_type: params.attachment?.mimeType ?? params.attachment?.fileType ?? null,
   };
 
-  const { data, error } = await client
+  const { data, error, status } = await client
     .from('messages')
     .insert(insertPayload)
     .select('*')
     .single();
 
   if (error) {
-    throw new Error(error.message || 'Could not send message.');
+    throw new Error(formatSupabaseAuthError({ ...error, status }, 'Could not send message.'));
   }
 
   await persistAddedContact(params.senderId, params.receiverId);

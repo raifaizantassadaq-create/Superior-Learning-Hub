@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const FALLBACK_SUPABASE_URL = 'https://jrmnrwuzsvngusfztskh.supabase.co';
-const SUPABASE_PROXY_PATH = '/supabase-proxy';
+const SUPABASE_PROXY_PATH = '/api/supabase-proxy';
 
 function resolveDirectSupabaseUrl(rawValue: unknown): string {
   if (typeof rawValue !== 'string') return FALLBACK_SUPABASE_URL;
@@ -78,7 +78,7 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
   : null;
 
 /**
- * Formats the real error returned by Supabase (including status and code when present)
+ * Formats the real error returned by Supabase (including HTTP status and code when present)
  * without hiding or replacing it with a generic network message.
  */
 export function formatSupabaseAuthError(err: unknown, fallbackMessage: string): string {
@@ -86,6 +86,7 @@ export function formatSupabaseAuthError(err: unknown, fallbackMessage: string): 
     const record = err as {
       message?: unknown;
       status?: unknown;
+      statusCode?: unknown;
       code?: unknown;
       error_description?: unknown;
       name?: unknown;
@@ -98,12 +99,13 @@ export function formatSupabaseAuthError(err: unknown, fallbackMessage: string): 
           ? record.error_description.trim()
           : '';
 
+    const statusVal = record.status ?? record.statusCode;
     const metaParts: string[] = [];
     if (
-      (typeof record.status === 'number' && record.status > 0) ||
-      (typeof record.status === 'string' && record.status.trim())
+      (typeof statusVal === 'number' && statusVal > 0) ||
+      (typeof statusVal === 'string' && statusVal.trim())
     ) {
-      metaParts.push(`status: ${record.status}`);
+      metaParts.push(`HTTP ${statusVal}`);
     }
     if (typeof record.code === 'string' && record.code.trim()) {
       metaParts.push(`code: ${record.code.trim()}`);
