@@ -145,7 +145,11 @@ function mapProfileRowToStudent(row: ProfileRow, authUser?: User | null): Studen
     major: row.major || university,
     year: row.year || 'Undergraduate',
     bio: row.bio || 'Student on Superior Learning Hub.',
-    avatar: row.avatar_url || '',
+    avatar:
+      row.avatar_url ||
+      (typeof authUser?.user_metadata?.avatar_url === 'string'
+        ? authUser.user_metadata.avatar_url
+        : ''),
     role,
     plan: 'Free Student',
     studyHoursWeek: 12,
@@ -477,6 +481,102 @@ export async function updateProfileInSupabase(
       await supabase.from('profiles').update(corePayload).eq('id', userId);
     }
   }
+}
+
+const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
+const AVATAR_OUTPUT_SIZE = 256;
+
+async function compressAvatarImage(file: File): Promise<{ blob: Blob; dataUrl: string }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Could not read the selected image file.'));
+      image.src = objectUrl;
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = AVATAR_OUTPUT_SIZE;
+    canvas.height = AVATAR_OUTPUT_SIZE;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Image processing is unavailable in this browser.');
+    }
+
+    const minSide = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    const sx = ((img.naturalWidth || img.width) - minSide) / 2;
+    const sy = ((img.naturalHeight || img.height) - minSide) / 2;
+    ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, AVATAR_OUTPUT_SIZE, AVATAR_OUTPUT_SIZE);
+
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => {
+          if (b) resolve(b);
+          else reject(new Error('Could not prepare avatar image for upload.'));
+        },
+        'image/jpeg',
+        0.84
+      );
+    });
+
+    return { blob, dataUrl };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export async function uploadProfileAvatarToSupabase(
+  userId: string | undefined,
+  file: File
+): Promise<{ avatarUrl: string; storedInBucket: boolean }> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose a valid image file (JPG, PNG, or WebP).');
+  }
+  if (file.size > MAX_AVATAR_FILE_BYTES) {
+    throw new Error('Profile photo must be smaller than 5 MB.');
+  }
+
+  const { blob, dataUrl } = await compressAvatarImage(file);
+  let avatarUrl = dataUrl;
+  let storedInBucket = false;
+
+  if (supabase && userId && isValidUuid(userId)) {
+    const storagePath = `avatars/${userId}-${Date.now()}.jpg`;
+    try {
+      const { error: uploadError } = await supabase.storage
+        .from(CHAT_ATTACHMENTS_BUCKET)
+        .upload(storagePath, blob, {
+          cacheControl: '3600',
+          upsert: true,
+          contentType: 'image/jpeg',
+        });
+
+      if (!uploadError) {
+        const { data: urlData } = supabase.storage
+          .from(CHAT_ATTACHMENTS_BUCKET)
+          .getPublicUrl(storagePath);
+        if (urlData?.publicUrl) {
+          avatarUrl = urlData.publicUrl;
+          storedInBucket = true;
+        }
+      }
+    } catch {
+      // Fall back cleanly to compressed data URL
+    }
+
+    await updateProfileInSupabase(userId, { avatar: avatarUrl });
+    try {
+      await supabase.auth.updateUser({
+        data: { avatar_url: avatarUrl },
+      });
+    } catch {
+      // Best-effort metadata sync
+    }
+  }
+
+  return { avatarUrl, storedInBucket };
 }
 
 // ============================================================================

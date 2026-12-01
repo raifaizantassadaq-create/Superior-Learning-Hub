@@ -16,14 +16,13 @@ import {
   X,
 } from 'lucide-react';
 import { ASSETS } from '../data/mockData';
-import type { NavTab, OpportunityItem } from '../types';
+import type { OpportunityItem } from '../types';
 import { Avatar } from './Avatar';
 import { BrandEmblem, BrandLogo } from './BrandLogo';
 
 interface LandingPageProps {
   opportunities: OpportunityItem[];
   onOpenAuth: (initialMode: 'login' | 'signup') => void;
-  onLaunchDemo: (targetTab?: NavTab) => void;
   onSubmitContact: (payload: {
     name: string;
     email: string;
@@ -34,7 +33,6 @@ interface LandingPageProps {
 
 export function LandingPage({
   onOpenAuth,
-  onLaunchDemo,
   onSubmitContact,
 }: LandingPageProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -183,12 +181,12 @@ export function LandingPage({
       <main id="top" className="flex-1">
         {/* CALM, SPACIOUS HERO SECTION */}
         <section>
-          <div className="max-w-7xl mx-auto px-6 lg:px-10 py-16 lg:py-24 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="max-w-7xl mx-auto px-6 lg:px-10 py-16 lg:py-24 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-6 space-y-6"
+              className="lg:col-span-5 space-y-6"
             >
               <div className="inline-flex items-center gap-3 pr-4 pl-1.5 py-1.5 rounded-full bg-white border border-[#E9D8EE] shadow-sm">
                 <BrandEmblem size="sm" />
@@ -217,102 +215,114 @@ export function LandingPage({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onLaunchDemo('overview')}
-                  className="inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/50 hover:bg-[#FAF7FC] shadow-sm rounded-xl transition-colors whitespace-nowrap"
+                  onClick={() => onOpenAuth('login')}
+                  className="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/50 hover:bg-[#FAF7FC] shadow-sm rounded-xl transition-colors whitespace-nowrap"
                 >
-                  Preview Dashboard
+                  Login
                 </button>
               </div>
             </motion.div>
 
-            {/* Clean Visual Workspace Preview (Compact Solid White Right-Aligned Card) */}
+            {/* Enlarged, Harmoniously Proportioned Academic Workspace Preview Card */}
             <motion.div
               id="workspace"
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-6 w-full"
+              className="lg:col-span-7 w-full"
             >
-              <div className="lg:ml-auto w-full max-w-[460px] bg-white rounded-3xl p-6 shadow-[0_20px_50px_rgba(30,27,36,0.12)] border border-[#E9D8EE] space-y-4">
+              <div className="lg:ml-auto w-full max-w-xl bg-white/98 rounded-3xl p-7 sm:p-8 shadow-[0_24px_60px_rgba(30,27,36,0.14)] border border-[#E9D8EE] space-y-5">
                 {/* Preview Header */}
-                <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-[#F1E6F5]">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar src={ASSETS.maya} name="Maya Lin" size="md" />
+                <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#F1E6F5]">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <Avatar src={ASSETS.ayesha} name="Ayesha Tariq" size="lg" />
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#1E1B24] truncate">Maya Lin</p>
-                      <p className="text-xs font-mono text-[#8C1D7D]">@maya_lin · CS 301</p>
+                      <p className="text-base font-semibold text-[#1E1B24] truncate">
+                        Ayesha Tariq
+                      </p>
+                      <p className="text-xs font-mono text-[#8C1D7D] mt-0.5">
+                        @ayesha_tariq · SE 301 · Superior University
+                      </p>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => onLaunchDemo('overview')}
-                    className="text-xs font-medium text-[#8C1D7D] hover:text-[#7A186D] whitespace-nowrap shrink-0"
+                    onClick={() => onOpenAuth('login')}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#8C1D7D] hover:text-[#7A186D] bg-[#F4EEF8] hover:bg-[#ECE0F4] px-3.5 py-2 rounded-xl transition-colors whitespace-nowrap shrink-0"
                   >
                     Open workspace →
                   </button>
                 </div>
 
                 {/* Snapshot Metrics Row */}
-                <div className="grid grid-cols-3 gap-2.5 tabular-nums">
-                  <div className="p-3 rounded-xl bg-[#FAF7FC] border border-[#E9D8EE]/80">
-                    <p className="text-[11px] text-[#787086]">Study Streak</p>
-                    <p className="font-display text-base font-bold text-[#1E1B24] mt-0.5">9 Days</p>
+                <div className="grid grid-cols-3 gap-3 tabular-nums">
+                  <div className="p-4 rounded-2xl bg-[#FAF7FC] border border-[#E9D8EE]/85">
+                    <p className="text-xs text-[#787086]">Study Streak</p>
+                    <p className="font-display text-lg sm:text-xl font-bold text-[#1E1B24] mt-1">
+                      9 Days
+                    </p>
                   </div>
-                  <div className="p-3 rounded-xl bg-[#FAF7FC] border border-[#E9D8EE]/80">
-                    <p className="text-[11px] text-[#787086]">Quizzes Passed</p>
-                    <p className="font-display text-base font-bold text-[#8C1D7D] mt-0.5">14 / 15</p>
+                  <div className="p-4 rounded-2xl bg-[#FAF7FC] border border-[#E9D8EE]/85">
+                    <p className="text-xs text-[#787086]">Quizzes Passed</p>
+                    <p className="font-display text-lg sm:text-xl font-bold text-[#8C1D7D] mt-1">
+                      14 / 15
+                    </p>
                   </div>
-                  <div className="p-3 rounded-xl bg-[#FAF7FC] border border-[#E9D8EE]/80">
-                    <p className="text-[11px] text-[#787086]">Weekly Focus</p>
-                    <p className="font-display text-base font-bold text-[#1E1B24] mt-0.5">18.5 hrs</p>
+                  <div className="p-4 rounded-2xl bg-[#FAF7FC] border border-[#E9D8EE]/85">
+                    <p className="text-xs text-[#787086]">Weekly Focus</p>
+                    <p className="font-display text-lg sm:text-xl font-bold text-[#1E1B24] mt-1">
+                      18.5 hrs
+                    </p>
                   </div>
                 </div>
 
                 {/* AI Study Snippet */}
-                <div className="p-3.5 rounded-xl bg-[#F4EEF8]/75 border border-[#E9D8EE] space-y-1.5">
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#F4EEF8]/80 border border-[#E9D8EE] space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#8C1D7D] inline-flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5" />
+                    <span className="font-semibold text-[#8C1D7D] inline-flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4" />
                       AI Study Assistant
                     </span>
-                    <span className="text-[11px] text-[#787086]">Exam Prep Plan</span>
+                    <span className="text-xs font-medium text-[#787086]">Exam Prep Plan</span>
                   </div>
-                  <p className="text-[13px] text-[#1E1B24] leading-relaxed">
+                  <p className="text-sm text-[#1E1B24] leading-relaxed">
                     Dynamic Programming review scheduled: 5 recurrence practice questions ready for
-                    your CS 301 midterm.
+                    your CS 301 & SE 301 midterm preparation.
                   </p>
                 </div>
 
                 {/* Peer @username Chat & Call Strip */}
-                <div className="pt-0.5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Avatar src={ASSETS.arjun} name="Arjun Patel" size="sm" />
+                <div className="pt-1 flex items-center justify-between gap-3 rounded-2xl bg-[#FAF7FC] border border-[#E9D8EE]/80 px-4 py-3.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Avatar src={ASSETS.bilal} name="Bilal Ahmed" size="md" />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#1E1B24] truncate">
-                        Arjun Patel{' '}
-                        <span className="font-mono font-normal text-[#8C1D7D]">@arjun_patel</span>
+                      <p className="text-sm font-semibold text-[#1E1B24] truncate">
+                        Bilal Ahmed{' '}
+                        <span className="font-mono text-xs font-normal text-[#8C1D7D]">
+                          @bilal_ahmed
+                        </span>
                       </p>
-                      <p className="text-[11px] text-[#787086] truncate">
+                      <p className="text-xs text-[#787086] truncate mt-0.5">
                         Shared CS301_DP_Notes.pdf · 1.4 MB
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      aria-label="Open voice call in workspace"
-                      onClick={() => onLaunchDemo('chat')}
-                      className="p-2 rounded-lg bg-[#FAF7FC] border border-[#E9D8EE] text-[#524B5E] hover:text-[#8C1D7D] hover:border-[#8C1D7D]/40 transition-colors"
+                      aria-label="Sign in for voice call"
+                      onClick={() => onOpenAuth('login')}
+                      className="p-2.5 rounded-xl bg-white border border-[#E9D8EE] text-[#524B5E] hover:text-[#8C1D7D] hover:border-[#8C1D7D]/40 transition-colors"
                     >
-                      <Phone className="w-3.5 h-3.5" />
+                      <Phone className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
-                      aria-label="Open video call in workspace"
-                      onClick={() => onLaunchDemo('chat')}
-                      className="p-2 rounded-lg bg-[#8C1D7D] hover:bg-[#7A186D] text-white transition-colors"
+                      aria-label="Sign in for video call"
+                      onClick={() => onOpenAuth('login')}
+                      className="p-2.5 rounded-xl bg-[#8C1D7D] hover:bg-[#7A186D] text-white transition-colors"
                     >
-                      <Video className="w-3.5 h-3.5" />
+                      <Video className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
@@ -376,7 +386,7 @@ export function LandingPage({
                 <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-[#E9D8EE]/70">
                   <button
                     type="button"
-                    onClick={() => onLaunchDemo('ai-assistant')}
+                    onClick={() => onOpenAuth('login')}
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-[#8C1D7D] hover:text-[#7A186D] transition-colors"
                   >
                     Open AI Assistant
@@ -384,7 +394,7 @@ export function LandingPage({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onLaunchDemo('quiz')}
+                    onClick={() => onOpenAuth('login')}
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-[#524B5E] hover:text-[#8C1D7D] transition-colors"
                   >
                     <GraduationCap className="w-4 h-4" />
@@ -429,7 +439,7 @@ export function LandingPage({
                 <div className="pt-2 border-t border-[#E9D8EE]/70">
                   <button
                     type="button"
-                    onClick={() => onLaunchDemo('chat')}
+                    onClick={() => onOpenAuth('login')}
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-[#8C1D7D] hover:text-[#7A186D] transition-colors"
                   >
                     Explore Peer Chat
@@ -462,12 +472,12 @@ export function LandingPage({
 
                   <div className="p-3.5 rounded-xl bg-[#FAF7FC] border border-[#E9D8EE]/80 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Avatar src={ASSETS.claire} name="Claire Dubois" size="sm" />
+                      <Avatar src={ASSETS.zainab} name="Zainab Malik" size="sm" />
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-[#1E1B24] truncate">
-                          Claire Dubois
+                          Zainab Malik
                         </p>
-                        <p className="text-[11px] font-mono text-[#8C1D7D]">@claire_dubois</p>
+                        <p className="text-[11px] font-mono text-[#8C1D7D]">@zainab_malik</p>
                       </div>
                     </div>
                     <span className="text-xs text-[#787086] whitespace-nowrap">Voice · Video</span>
@@ -477,7 +487,7 @@ export function LandingPage({
                 <div className="pt-2 border-t border-[#E9D8EE]/70">
                   <button
                     type="button"
-                    onClick={() => onLaunchDemo('chat')}
+                    onClick={() => onOpenAuth('login')}
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-[#8C1D7D] hover:text-[#7A186D] transition-colors"
                   >
                     Start a Study Call
@@ -527,7 +537,7 @@ export function LandingPage({
                 <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-[#E9D8EE]/70">
                   <button
                     type="button"
-                    onClick={() => onLaunchDemo('overview')}
+                    onClick={() => onOpenAuth('login')}
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-[#8C1D7D] hover:text-[#7A186D] transition-colors"
                   >
                     Open Student Dashboard
@@ -535,7 +545,7 @@ export function LandingPage({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onLaunchDemo('admin')}
+                    onClick={() => onOpenAuth('login')}
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-[#524B5E] hover:text-[#8C1D7D] transition-colors"
                   >
                     <ShieldCheck className="w-4 h-4" />
@@ -691,21 +701,21 @@ export function LandingPage({
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#787086]">
             <button
               type="button"
-              onClick={() => onLaunchDemo('ai-assistant')}
+              onClick={() => onOpenAuth('login')}
               className="hover:text-[#8C1D7D] transition-colors"
             >
               AI Assistant
             </button>
             <button
               type="button"
-              onClick={() => onLaunchDemo('chat')}
+              onClick={() => onOpenAuth('login')}
               className="hover:text-[#8C1D7D] transition-colors"
             >
               Student Chat
             </button>
             <button
               type="button"
-              onClick={() => onLaunchDemo('community')}
+              onClick={() => onOpenAuth('login')}
               className="hover:text-[#8C1D7D] transition-colors"
             >
               Community

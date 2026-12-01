@@ -67,6 +67,7 @@ import {
   updateFeedbackStatusInSupabase,
   updateLostFoundStatusInSupabase,
   updateProfileInSupabase,
+  uploadProfileAvatarToSupabase,
 } from './services/supabaseService';
 import {
   ASSETS,
@@ -920,6 +921,17 @@ export default function App() {
     [isSupabaseAuthenticated, profile.id]
   );
 
+  const handleUploadAvatar = useCallback(
+    async (file: File) => {
+      const { avatarUrl } = await uploadProfileAvatarToSupabase(
+        isSupabaseAuthenticated ? profile.id : undefined,
+        file
+      );
+      setProfile((prev) => ({ ...prev, avatar: avatarUrl }));
+    },
+    [isSupabaseAuthenticated, profile.id]
+  );
+
   const handleSubmitFeedback = useCallback(
     (
       item: Omit<FeedbackSubmission, 'id' | 'createdAt' | 'status' | 'senderName' | 'senderUsername'>
@@ -1129,11 +1141,6 @@ export default function App() {
           setViewMode('auth');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
-        onLaunchDemo={(targetTab = 'overview') => {
-          setActiveTab(targetTab);
-          setViewMode('dashboard');
-          window.scrollTo({ top: 0 });
-        }}
         onSubmitContact={handleLandingContactSubmit}
       />
     );
@@ -1175,10 +1182,6 @@ export default function App() {
               ...prev,
             ]);
           }
-          setActiveTab('overview');
-          setViewMode('dashboard');
-        }}
-        onLaunchDemo={() => {
           setActiveTab('overview');
           setViewMode('dashboard');
         }}
@@ -1762,6 +1765,7 @@ export default function App() {
                 badges={badges}
                 isAdmin={isAdmin}
                 onUpdateProfile={handleUpdateProfile}
+                onUploadAvatar={handleUploadAvatar}
                 onSubmitFeedback={handleSubmitFeedback}
               />
             )}

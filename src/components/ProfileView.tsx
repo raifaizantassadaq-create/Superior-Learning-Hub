@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Award, CheckCircle2, Lock, Mail, Star } from 'lucide-react';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Award, Camera, CheckCircle2, Loader2, Lock, Mail, Star, XCircle } from 'lucide-react';
 import type { BadgeItem, FeedbackSubmission, StudentProfile } from '../types';
 import { Avatar } from './Avatar';
 
@@ -8,6 +8,7 @@ interface ProfileViewProps {
   badges: BadgeItem[];
   isAdmin?: boolean;
   onUpdateProfile: (patch: Partial<StudentProfile>) => void;
+  onUploadAvatar?: (file: File) => Promise<void>;
   onSubmitFeedback: (
     item: Omit<FeedbackSubmission, 'id' | 'createdAt' | 'status' | 'senderName' | 'senderUsername'>
   ) => void;
@@ -18,11 +19,16 @@ export function ProfileView({
   badges,
   isAdmin = false,
   onUpdateProfile,
+  onUploadAvatar,
   onSubmitFeedback,
 }: ProfileViewProps) {
   const [subTab, setSubTab] = useState<'profile' | 'feedback'>('profile');
   const [editingBio, setEditingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState(profile.bio);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [fbCategory, setFbCategory] =
     useState<FeedbackSubmission['category']>('Feature Request');
@@ -36,6 +42,27 @@ export function ProfileView({
   const handleSaveBio = () => {
     onUpdateProfile({ bio: bioDraft.trim() || profile.bio });
     setEditingBio(false);
+  };
+
+  const handleAvatarFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onUploadAvatar) return;
+
+    setAvatarError(null);
+    setAvatarNotice(null);
+    setUploadingAvatar(true);
+    try {
+      await onUploadAvatar(file);
+      setAvatarNotice('Profile photo updated.');
+      window.setTimeout(() => setAvatarNotice(null), 3500);
+    } catch (err) {
+      setAvatarError(
+        err instanceof Error ? err.message : 'Unable to upload photo right now. Please try again.'
+      );
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
   const handleFeedbackSubmit = (e: FormEvent) => {
@@ -97,8 +124,65 @@ export function ProfileView({
         <div className="space-y-6">
           <section className="bg-white border border-[#E9D8EE] rounded-2xl p-6 flex flex-col lg:flex-row lg:items-start justify-between gap-6">
             <div className="flex flex-col sm:flex-row items-start gap-5 flex-1">
-              <Avatar src={profile.avatar} name={profile.fullName} size="xl" />
+              <div className="flex flex-col items-center gap-2 shrink-0">
+                <div className="relative group">
+                  <Avatar
+                    src={profile.avatar}
+                    name={profile.fullName}
+                    size="xl"
+                    className={uploadingAvatar ? 'opacity-60' : ''}
+                  />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    aria-label="Upload profile photo"
+                    onChange={(e) => void handleAvatarFileChange(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingAvatar || !onUploadAvatar}
+                    onClick={() => fileInputRef.current?.click()}
+                    aria-label="Change profile photo"
+                    title="Change profile photo"
+                    className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-60 text-white border-2 border-white shadow-sm flex items-center justify-center transition-colors"
+                  >
+                    {uploadingAvatar ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Camera className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  disabled={uploadingAvatar || !onUploadAvatar}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="text-[11px] font-medium text-[#8C1D7D] hover:text-[#7A186D] disabled:opacity-60 transition-colors whitespace-nowrap"
+                >
+                  {uploadingAvatar ? 'Uploading...' : 'Change photo'}
+                </button>
+              </div>
               <div className="flex-1 min-w-0">
+                {avatarNotice && (
+                  <div
+                    role="status"
+                    className="mb-3 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 inline-flex items-center gap-1.5"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{avatarNotice}</span>
+                  </div>
+                )}
+                {avatarError && (
+                  <div
+                    role="alert"
+                    className="mb-3 px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 inline-flex items-center gap-1.5"
+                  >
+                    <XCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{avatarError}</span>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <h2 className="font-display text-xl font-semibold text-[#1E1B24]">
                     {profile.fullName}

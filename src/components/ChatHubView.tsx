@@ -79,17 +79,17 @@ const CAMPUS_DIRECTORY: CampusProfileDirectoryEntry[] = [
     avatar: '',
   },
   {
-    username: '@sofia_martinez',
-    fullName: 'Sofia Martinez',
-    major: 'Biomedical Sciences',
+    username: '@sana_fatima',
+    fullName: 'Sana Fatima',
+    major: 'Software Engineering',
     year: 'Year 3',
     status: 'Offline',
     avatar: '',
   },
   {
-    username: '@liam_oconnor',
-    fullName: "Liam O'Connor",
-    major: 'Electrical Engineering',
+    username: '@omar_farooq',
+    fullName: 'Omar Farooq',
+    major: 'Computer Science',
     year: 'Year 2',
     status: 'Online',
     avatar: '',
@@ -584,7 +584,7 @@ export function ChatHubView({
                         currentUser.id &&
                         msg.senderId === currentUser.id) ||
                       msg.senderUsername.toLowerCase() === currentUser.username.toLowerCase() ||
-                      (!isSupabaseAuthenticated && msg.senderUsername === '@maya_lin');
+                      (!isSupabaseAuthenticated && msg.senderUsername === '@ayesha_tariq');
 
                     const safeAttachmentUrl = isSafeHttpOrBlobUrl(msg.attachment?.url)
                       ? msg.attachment?.url
@@ -596,10 +596,19 @@ export function ChatHubView({
                     return (
                       <div
                         key={msg.id}
-                        className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
+                        className={`flex items-end gap-2.5 ${isMe ? 'justify-end' : 'justify-start'}`}
                       >
+                        {!isMe && (
+                          <Avatar
+                            src={activePeer.avatar}
+                            name={activePeer.fullName}
+                            size="sm"
+                            className="mb-5"
+                          />
+                        )}
+                        <div className={`flex flex-col max-w-[80%] sm:max-w-md ${isMe ? 'items-end' : 'items-start'}`}>
                         <div
-                          className={`max-w-[85%] sm:max-w-md rounded-2xl px-4 py-3 text-sm space-y-2.5 shadow-xs ${
+                          className={`w-full rounded-2xl px-4 py-3 text-sm space-y-2.5 shadow-xs ${
                             isMe
                               ? 'bg-[#8C1D7D] text-white shadow-[#8C1D7D]/15'
                               : 'bg-white border border-[#E9D8EE] text-[#1E1B24] shadow-[#8C1D7D]/[0.03]'
@@ -695,6 +704,15 @@ export function ChatHubView({
                             </span>
                           )}
                         </div>
+                        </div>
+                        {isMe && (
+                          <Avatar
+                            src={currentUser.avatar}
+                            name={currentUser.fullName}
+                            size="sm"
+                            className="mb-5"
+                          />
+                        )}
                       </div>
                     );
                   })

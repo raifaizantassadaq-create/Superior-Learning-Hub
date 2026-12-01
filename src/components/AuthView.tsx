@@ -28,7 +28,6 @@ interface AuthViewProps {
   initialMode?: 'login' | 'signup';
   currentUser: StudentProfile;
   onCompleteAuth: (updated: Partial<StudentProfile>, isSupabaseAuth?: boolean) => void;
-  onLaunchDemo: () => void;
   onReturnToLanding: () => void;
 }
 
@@ -36,7 +35,6 @@ export function AuthView({
   initialMode = 'signup',
   currentUser,
   onCompleteAuth,
-  onLaunchDemo,
   onReturnToLanding,
 }: AuthViewProps) {
   const [mode, setMode] = useState<'signup' | 'login'>(initialMode);
@@ -221,13 +219,6 @@ export function AuthView({
         </button>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={onLaunchDemo}
-            className="px-3.5 py-2 text-xs font-medium text-[#8C1D7D] bg-[#F4EEF8] hover:bg-[#ECE0F4] rounded-xl transition-colors whitespace-nowrap"
-          >
-            Preview Dashboard
-          </button>
           <button
             type="button"
             onClick={onReturnToLanding}
@@ -439,8 +430,8 @@ export function AuthView({
                     <span className="font-mono text-[#1E1B24]">
                       @{normalizedHandle || 'hamza_cs'}
                     </span>
-                    . Try typing <span className="font-mono text-[#1E1B24]">maya_lin</span> to test
-                    taken-handle detection.
+                    . Try typing <span className="font-mono text-[#1E1B24]">ayesha_tariq</span> to
+                    test taken-handle detection.
                   </p>
                 </div>
               )}
@@ -515,17 +506,6 @@ export function AuthView({
                 )}
               </button>
             </form>
-          </div>
-
-          <div className="mt-8 pt-5 border-t border-[#F1E6F5] flex flex-wrap items-center justify-between gap-3 text-xs text-[#787086]">
-            <span>Want to explore immediately?</span>
-            <button
-              type="button"
-              onClick={onLaunchDemo}
-              className="font-medium text-[#8C1D7D] hover:text-[#7A186D] whitespace-nowrap"
-            >
-              Launch Demo Dashboard ({currentUser.username}) →
-            </button>
           </div>
         </motion.section>
       </main>
