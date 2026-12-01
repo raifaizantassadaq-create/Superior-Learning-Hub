@@ -68,6 +68,7 @@ import {
   updateProfileInSupabase,
 } from './services/supabaseService';
 import {
+  ASSETS,
   INITIAL_ACTIVITY,
   INITIAL_ADMIN_USERS,
   INITIAL_BADGES,
@@ -1068,10 +1069,23 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#FAF7FC] text-[#1E1B24] flex overflow-x-clip">
+    <div className="relative isolate min-h-screen bg-[#FAF7FC] text-[#1E1B24] flex overflow-x-clip">
+      {/* Soft Atmospheric Academic Campus Backdrop for Workspace Views */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none"
+      >
+        <img
+          src={ASSETS.campusHero}
+          alt=""
+          className="w-full h-full object-cover object-center opacity-[0.34] brightness-[1.06]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-br from-[#FAF7FC]/78 via-[#FAF7FC]/62 to-[#F4EEF8]/70 backdrop-blur-[2px]" />
+      </div>
+
       {/* Collapsible Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex lg:flex-col bg-white border-r border-[#E9D8EE] shadow-xs shadow-[#8C1D7D]/[0.03] fixed inset-y-0 left-0 z-30 transition-[width] duration-200 ${
+        className={`hidden lg:flex lg:flex-col bg-white/95 backdrop-blur-sm border-r border-[#E9D8EE] shadow-xs shadow-[#8C1D7D]/[0.03] fixed inset-y-0 left-0 z-30 transition-[width] duration-200 ${
           sidebarCollapsed ? 'w-[76px]' : 'w-[268px]'
         }`}
       >
@@ -1183,7 +1197,7 @@ export default function App() {
         }`}
       >
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-20 h-16 bg-white/95 backdrop-blur-xs border-b border-[#E9D8EE] shadow-xs shadow-[#8C1D7D]/[0.03] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-4">
+        <header className="sticky top-0 z-20 h-16 bg-white/90 backdrop-blur-md border-b border-[#E9D8EE] shadow-xs shadow-[#8C1D7D]/[0.03] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-4">
           {/* Left: Mobile menu + mobile logo + Global Search */}
           <div className="flex items-center gap-2.5 sm:gap-3 flex-1 max-w-lg min-w-0">
             <button

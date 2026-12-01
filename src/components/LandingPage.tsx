@@ -66,7 +66,7 @@ export function LandingPage({
 
   return (
     <div className="relative min-h-screen bg-[#FAF7FC] text-[#16121C] flex flex-col isolate">
-      {/* Subtle Low-Opacity Academic Campus Watermark Layer */}
+      {/* Bright Academic Campus Background Layer with Airy Soft Wash */}
       <div
         aria-hidden="true"
         className="fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none"
@@ -74,9 +74,9 @@ export function LandingPage({
         <img
           src={ASSETS.campusHero}
           alt=""
-          className="w-full h-full object-cover object-center opacity-[0.14] saturate-[0.85]"
+          className="w-full h-full object-cover object-center brightness-[1.06]"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#FAF7FC]/85 via-[#FAF7FC]/75 to-[#FAF7FC]/92" />
+        <div className="absolute inset-0 bg-gradient-to-r from-white/74 via-white/38 to-white/10 backdrop-blur-[1px]" />
       </div>
 
       {/* Clean Minimalist Top Navbar */}
