@@ -71,6 +71,12 @@
 }
 
 /* Clean Markdown typography inside AI Study Assistant */
+.study-markdown {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .study-markdown p {
   margin-bottom: 0.65rem;
   line-height: 1.65;
@@ -111,19 +117,47 @@
   color: #7a186d;
   padding: 0.1rem 0.35rem;
   border-radius: 0.25rem;
+  overflow-wrap: anywhere;
 }
 .study-markdown pre {
   background-color: #1e1b24;
   color: #faf7fc;
   padding: 0.85rem 1rem;
   border-radius: 0.625rem;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   margin: 0.65rem 0;
 }
 .study-markdown pre code {
   background-color: transparent;
   color: inherit;
   padding: 0;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: pre;
+}
+.study-markdown table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+  font-size: 0.85em;
+}
+.study-markdown th,
+.study-markdown td {
+  border: 1px solid #e9d8ee;
+  padding: 0.45rem 0.7rem;
+  text-align: left;
+  white-space: nowrap;
+}
+.study-markdown th {
+  background-color: #f4eef8;
+  font-weight: 600;
+  color: #1e1b24;
 }
 .study-markdown strong {
   font-weight: 600;

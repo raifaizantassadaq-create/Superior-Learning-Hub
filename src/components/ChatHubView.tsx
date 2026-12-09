@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   Check,
   Clock,
   Download,
@@ -165,6 +166,9 @@ export function ChatHubView({
     }
     return peers[0]?.id ?? '';
   });
+  const [mobileView, setMobileView] = useState<'list' | 'chat'>(() =>
+    initialPeerUsername ? 'chat' : 'list'
+  );
   const [draft, setDraft] = useState('');
   const [pendingAttachment, setPendingAttachment] = useState<ChatAttachment | null>(null);
   const [uploadingFile, setUploadingFile] = useState(false);
@@ -203,6 +207,7 @@ export function ChatHubView({
       );
       if (found) {
         setSelectedPeerId(found.id);
+        setMobileView('chat');
         onMarkRead(found.id);
       }
     }
@@ -268,6 +273,7 @@ export function ChatHubView({
     if (existing) {
       setSearchTerm('');
       setSelectedPeerId(existing.id);
+      setMobileView('chat');
       onMarkRead(existing.id);
       setAddModalOpen(false);
       setNewUsernameInput('');
@@ -291,6 +297,7 @@ export function ChatHubView({
         await onAddPeer(foundPeer);
         setSearchTerm('');
         setSelectedPeerId(foundPeer.id);
+        setMobileView('chat');
         setAddModalOpen(false);
         setNewUsernameInput('');
         setAddError(null);
@@ -306,6 +313,7 @@ export function ChatHubView({
     await onAddPeer(createdPeer);
     setSearchTerm('');
     setSelectedPeerId(createdPeer.id);
+    setMobileView('chat');
     setAddModalOpen(false);
     setNewUsernameInput('');
     setAddError(null);
@@ -388,8 +396,8 @@ export function ChatHubView({
   };
 
   return (
-    <div className="space-y-6">
-      <div>
+    <div className="space-y-3 md:space-y-6 min-w-0 overflow-x-hidden">
+      <div className={mobileView === 'chat' ? 'hidden md:block' : 'block'}>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1E1B24]">
           Student Chat
         </h1>
@@ -399,10 +407,20 @@ export function ChatHubView({
         </p>
       </div>
 
-      <div className="bg-white border border-[#E9D8EE] rounded-2xl shadow-sm shadow-[#8C1D7D]/[0.04] overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[600px] lg:h-[calc(100vh-215px)]">
+      <div
+        className={`bg-white border border-[#E9D8EE] rounded-2xl shadow-sm shadow-[#8C1D7D]/[0.04] overflow-hidden grid grid-cols-1 md:grid-cols-12 ${
+          mobileView === 'chat'
+            ? 'h-[calc(100dvh-7rem)] min-h-[420px]'
+            : 'h-[calc(100dvh-13.5rem)] min-h-[400px]'
+        } md:min-h-[600px] md:h-[calc(100dvh-215px)]`}
+      >
         {/* Left Added Contacts & Filter-Only Search */}
-        <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#E9D8EE] flex flex-col max-h-64 lg:max-h-none min-h-0 bg-white">
-          <div className="p-3.5 sm:p-4 border-b border-[#F1E6F5]">
+        <aside
+          className={`${
+            mobileView === 'list' ? 'flex' : 'hidden'
+          } md:flex md:col-span-4 md:border-r border-[#E9D8EE] flex-col min-h-0 h-full bg-white`}
+        >
+          <div className="p-3.5 sm:p-4 border-b border-[#F1E6F5] shrink-0">
             <div className="flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 text-[#8E849D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -412,7 +430,7 @@ export function ChatHubView({
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Search added contacts..."
                   aria-label="Search added contacts"
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:ring-2 focus:ring-[#8C1D7D]/15 focus:outline-none transition-all duration-150"
+                  className="w-full pl-9 pr-3 py-2 text-base md:text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:ring-2 focus:ring-[#8C1D7D]/15 focus:outline-none transition-all duration-150"
                 />
               </div>
               <button
@@ -458,6 +476,7 @@ export function ChatHubView({
                     type="button"
                     onClick={() => {
                       setSelectedPeerId(peer.id);
+                      setMobileView('chat');
                       onMarkRead(peer.id);
                     }}
                     className={`w-full text-left px-4 py-3.5 flex items-start gap-3 transition-all duration-150 ${
@@ -509,12 +528,25 @@ export function ChatHubView({
         </aside>
 
         {/* Right Conversation & Calling Workspace */}
-        <section className="lg:col-span-8 flex flex-col min-h-[420px] lg:min-h-0">
+        <section
+          className={`${
+            mobileView === 'chat' ? 'flex' : 'hidden'
+          } md:flex md:col-span-8 flex-col min-h-0 h-full overflow-hidden`}
+        >
           {activePeer ? (
             <>
               {/* Conversation Header */}
-              <div className="px-4 sm:px-5 py-3.5 border-b border-[#E9D8EE] bg-white flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="px-3 sm:px-5 py-3 sm:py-3.5 border-b border-[#E9D8EE] bg-white shrink-0 flex items-center justify-between gap-2 sm:gap-3">
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => setMobileView('list')}
+                    aria-label="Back to contacts"
+                    className="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#524B5E] bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl hover:text-[#8C1D7D] hover:border-[#8C1D7D]/40 transition-colors shrink-0"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back</span>
+                  </button>
                   <div className="relative shrink-0">
                     <Avatar src={activePeer.avatar} name={activePeer.fullName} size="md" />
                     <span
@@ -538,16 +570,19 @@ export function ChatHubView({
                       </span>
                     </div>
                     <p className="text-xs text-[#787086] truncate">
-                      {activePeer.major} · {activePeer.status}
+                      <span className="sm:hidden font-mono text-[#8C1D7D]">{activePeer.username}</span>
+                      <span className="hidden sm:inline">{activePeer.major}</span> · {activePeer.status}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => onJoinStudyMeet()}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] shadow-2xs transition-all duration-150 whitespace-nowrap"
+                    title="Join Study Meet"
+                    aria-label="Join Study Meet"
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] shadow-2xs transition-all duration-150 whitespace-nowrap"
                   >
                     <Link2 className="w-3.5 h-3.5 text-[#8C1D7D]" />
                     <span className="hidden sm:inline">Join Meet</span>
@@ -555,7 +590,9 @@ export function ChatHubView({
                   <button
                     type="button"
                     onClick={() => onStartStudyMeet(activePeer)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl shadow-xs shadow-[#8C1D7D]/20 transition-all duration-150 whitespace-nowrap"
+                    title="Start Study Meet"
+                    aria-label="Start Study Meet"
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl shadow-xs shadow-[#8C1D7D]/20 transition-all duration-150 whitespace-nowrap"
                   >
                     <Video className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Study Meet</span>
@@ -564,7 +601,7 @@ export function ChatHubView({
               </div>
 
               {/* Message List */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-[#FAF7FC]/75">
+              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 space-y-4 bg-[#FAF7FC]/75">
                 {activePeer.messages.length === 0 ? (
                   <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center px-6">
                     <div className="w-12 h-12 rounded-2xl bg-[#F4EEF8] text-[#7A186D] flex items-center justify-center mb-3">
@@ -610,23 +647,23 @@ export function ChatHubView({
                             className="mb-5"
                           />
                         )}
-                        <div className={`flex flex-col max-w-[80%] sm:max-w-md ${isMe ? 'items-end' : 'items-start'}`}>
+                        <div className={`flex flex-col min-w-0 max-w-[82%] sm:max-w-md ${isMe ? 'items-end' : 'items-start'}`}>
                         <div
-                          className={`w-full rounded-2xl px-4 py-3 text-sm space-y-2.5 shadow-xs ${
+                          className={`w-full min-w-0 rounded-2xl px-3.5 sm:px-4 py-2.5 sm:py-3 text-sm space-y-2.5 shadow-xs ${
                             isMe
                               ? 'bg-[#8C1D7D] text-white shadow-[#8C1D7D]/15'
                               : 'bg-white border border-[#E9D8EE] text-[#1E1B24] shadow-[#8C1D7D]/[0.03]'
                           }`}
                         >
                           {msg.text && (
-                            <p className="leading-relaxed whitespace-pre-wrap break-words">
+                            <p className="leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                               {msg.text}
                             </p>
                           )}
 
                           {sharedMeetCode && (
                             <div
-                              className={`rounded-xl px-3 py-2.5 border flex items-center justify-between gap-3 ${
+                              className={`rounded-xl px-3 py-2.5 border flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 ${
                                 isMe
                                   ? 'bg-white/12 border-white/20 text-white'
                                   : 'bg-[#FAF7FC] border-[#E9D8EE] text-[#1E1B24]'
@@ -766,7 +803,7 @@ export function ChatHubView({
               </div>
 
               {/* Composer */}
-              <div className="p-4 border-t border-[#E9D8EE] bg-white space-y-2.5">
+              <div className="shrink-0 sticky bottom-0 z-10 p-3 sm:p-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-4 border-t border-[#E9D8EE] bg-white space-y-2.5">
                 {chatNotice && (
                   <div
                     role="alert"
@@ -851,7 +888,7 @@ export function ChatHubView({
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     placeholder={`Message ${activePeer.username}...`}
-                    className="flex-1 min-w-0 px-3.5 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:ring-2 focus:ring-[#8C1D7D]/15 focus:outline-none transition-all duration-150"
+                    className="flex-1 min-w-0 px-3.5 py-2.5 text-base md:text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:border-[#8C1D7D] focus:bg-white focus:ring-2 focus:ring-[#8C1D7D]/15 focus:outline-none transition-all duration-150"
                   />
                   <button
                     type="submit"
