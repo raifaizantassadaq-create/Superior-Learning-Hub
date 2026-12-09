@@ -20,6 +20,7 @@ import {
   Sparkles,
   User,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 import { AcademicHubView } from './components/AcademicHubView';
@@ -28,7 +29,6 @@ import { AIAssistantView } from './components/AIAssistantView';
 import { AuthView } from './components/AuthView';
 import { Avatar } from './components/Avatar';
 import { BrandEmblem, BrandLogo } from './components/BrandLogo';
-import { CallModal } from './components/CallModal';
 import { ChatHubView } from './components/ChatHubView';
 import { CommunityView } from './components/CommunityView';
 import { LandingPage } from './components/LandingPage';
@@ -36,9 +36,14 @@ import { OpportunitiesView } from './components/OpportunitiesView';
 import { OverviewView } from './components/OverviewView';
 import { ProfileView } from './components/ProfileView';
 import { QuizCornerView } from './components/QuizCornerView';
+import { StudyMeetView } from './components/StudyMeetView';
 import { StudyPlannerView } from './components/StudyPlannerView';
-import { useWebRTCCall } from './hooks/useWebRTCCall';
 import { isDesignatedAdmin, resolveAccountRole } from './lib/adminAccess';
+import {
+  buildMeetingChatInviteText,
+  generateMeetingCode,
+  readMeetCodeFromCurrentUrl,
+} from './lib/studyMeet';
 import { supabase } from './lib/supabaseClient';
 import {
   broadcastConversationMessage,
@@ -138,7 +143,8 @@ const SIDEBAR_GROUPS: NavGroup[] = [
   {
     category: 'Campus & Social',
     items: [
-      { id: 'chat', label: 'Student Chat & Calls', icon: MessageCircle },
+      { id: 'chat', label: 'Student Chat', icon: MessageCircle },
+      { id: 'meet', label: 'Study Meet', icon: Video },
       { id: 'community', label: 'Community & Exchange', icon: Users },
       { id: 'opportunities', label: 'Events & Lost/Found', icon: Compass },
     ],
@@ -202,12 +208,15 @@ function isAdminUrlRequested(): boolean {
 
 export default function App() {
   const initialAdminRequested = useMemo(() => isAdminUrlRequested(), []);
+  const initialUrlMeetCode = useMemo(() => readMeetCodeFromCurrentUrl(), []);
   const [viewMode, setViewMode] = useState<AppViewMode>(
-    initialAdminRequested ? 'dashboard' : 'landing'
+    initialAdminRequested ? 'dashboard' : initialUrlMeetCode ? 'auth' : 'landing'
   );
-  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'signup'>('signup');
+  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'signup'>(
+    initialUrlMeetCode ? 'login' : 'signup'
+  );
   const [activeTab, setActiveTab] = useState<NavTab>(
-    initialAdminRequested ? 'admin' : 'overview'
+    initialAdminRequested ? 'admin' : initialUrlMeetCode ? 'meet' : 'overview'
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -222,6 +231,8 @@ export default function App() {
   // Cross-module focus targets
   const [focusedChatUsername, setFocusedChatUsername] = useState<string | null>(null);
   const [focusedNoteId, setFocusedNoteId] = useState<string | null>(null);
+  const [pendingMeetCode, setPendingMeetCode] = useState<string | null>(initialUrlMeetCode);
+  const [pendingMeetTopic, setPendingMeetTopic] = useState<string>('');
 
   // Domain State
   const [isSupabaseAuthenticated, setIsSupabaseAuthenticated] = useState(false);
@@ -253,13 +264,6 @@ export default function App() {
   activeTabRef.current = activeTab;
   const peersRef = useRef<PeerContact[]>(peers);
   peersRef.current = peers;
-
-  // Live WebRTC audio/video calling (works globally across dashboard tabs)
-  const webRTCCall = useWebRTCCall({
-    currentUser: profile,
-    isSupabaseAuthenticated,
-    peers,
-  });
 
   // Hydrate authenticated user workspace from Supabase
   const hydrateSupabaseWorkspace = useCallback(async (user: import('@supabase/supabase-js').User) => {
@@ -734,6 +738,27 @@ export default function App() {
     setActiveTab('chat');
   }, []);
 
+  const handleStartStudyMeetFromChat = useCallback(
+    (peer: PeerContact) => {
+      const code = generateMeetingCode();
+      const topic = `Study Session with ${peer.username}`;
+      const inviteText = buildMeetingChatInviteText(code, profile.username, topic);
+      void handleSendMessage(peer.id, inviteText);
+      setPendingMeetCode(code);
+      setPendingMeetTopic(topic);
+      setActiveTab('meet');
+    },
+    [handleSendMessage, profile.username]
+  );
+
+  const handleJoinStudyMeet = useCallback((roomCode?: string) => {
+    if (roomCode) {
+      setPendingMeetCode(roomCode);
+      setPendingMeetTopic('');
+    }
+    setActiveTab('meet');
+  }, []);
+
   const handleAddPeerContact = useCallback(
     async (peer: PeerContact) => {
       setPeers((prev) => {
@@ -1182,7 +1207,7 @@ export default function App() {
               ...prev,
             ]);
           }
-          setActiveTab('overview');
+          setActiveTab(pendingMeetCode ? 'meet' : 'overview');
           setViewMode('dashboard');
         }}
         onReturnToLanding={() => setViewMode('landing')}
@@ -1495,6 +1520,7 @@ export default function App() {
                     { label: 'Schedule Study Task', tab: 'planner' as NavTab },
                     { label: 'Ask AI Assistant', tab: 'ai-assistant' as NavTab },
                     { label: 'Generate Practice Quiz', tab: 'quiz' as NavTab },
+                    { label: 'Start Study Meet', tab: 'meet' as NavTab },
                     { label: 'Post Community Question', tab: 'community' as NavTab },
                   ].map((item) => (
                     <button
@@ -1728,7 +1754,32 @@ export default function App() {
                 onSendMessage={handleSendMessage}
                 onMarkRead={handleMarkPeerRead}
                 onAddPeer={handleAddPeerContact}
-                onStartCall={webRTCCall.startCall}
+                onStartStudyMeet={handleStartStudyMeetFromChat}
+                onJoinStudyMeet={handleJoinStudyMeet}
+              />
+            )}
+
+            {activeTab === 'meet' && (
+              <StudyMeetView
+                currentUser={profile}
+                peers={peers}
+                initialRoomCode={pendingMeetCode}
+                initialTopic={pendingMeetTopic}
+                onClearInitialRoom={() => {
+                  setPendingMeetCode(null);
+                  setPendingMeetTopic('');
+                  try {
+                    const url = new URL(window.location.href);
+                    if (url.searchParams.has('meet')) {
+                      url.searchParams.delete('meet');
+                      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+                    }
+                  } catch {
+                    // Ignore history API restrictions
+                  }
+                }}
+                onSendMeetLinkInChat={handleSendMessage}
+                onNavigateToChatWithPeer={handleMessagePeerByUsername}
               />
             )}
 
@@ -1798,25 +1849,6 @@ export default function App() {
           </motion.div>
         </main>
       </div>
-
-      {/* Live WebRTC Audio / Video Call & Incoming Call Modal */}
-      <CallModal
-        currentUser={profile}
-        activeCall={webRTCCall.activeCall}
-        incomingCall={webRTCCall.incomingCall}
-        localStream={webRTCCall.localStream}
-        remoteStream={webRTCCall.remoteStream}
-        callSeconds={webRTCCall.callSeconds}
-        muted={webRTCCall.muted}
-        cameraOff={webRTCCall.cameraOff}
-        screenSharing={webRTCCall.screenSharing}
-        onAcceptIncoming={() => void webRTCCall.acceptIncomingCall()}
-        onRejectIncoming={() => void webRTCCall.rejectIncomingCall()}
-        onEndCall={() => void webRTCCall.endCall()}
-        onToggleMute={webRTCCall.toggleMute}
-        onToggleCamera={webRTCCall.toggleCamera}
-        onToggleScreenShare={() => void webRTCCall.toggleScreenShare()}
-      />
     </div>
   );
 }

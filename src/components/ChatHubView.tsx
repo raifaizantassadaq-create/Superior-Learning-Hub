@@ -6,10 +6,10 @@ import {
   Download,
   FileText,
   Image as ImageIcon,
+  Link2,
   Loader2,
   MessageCircle,
   Paperclip,
-  Phone,
   Plus,
   Search,
   Send,
@@ -17,6 +17,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { extractMeetCodeFromMessage } from '../lib/studyMeet';
 import {
   formatFileSizeLabel,
   isSafeHttpOrBlobUrl,
@@ -40,7 +41,8 @@ interface ChatHubViewProps {
   ) => Promise<void> | void;
   onMarkRead: (peerId: string) => void;
   onAddPeer: (peer: PeerContact) => Promise<void> | void;
-  onStartCall: (peer: PeerContact, type: 'audio' | 'video') => void;
+  onStartStudyMeet: (peer: PeerContact) => void;
+  onJoinStudyMeet: (roomCode?: string) => void;
 }
 
 interface CampusProfileDirectoryEntry {
@@ -150,7 +152,8 @@ export function ChatHubView({
   onSendMessage,
   onMarkRead,
   onAddPeer,
-  onStartCall,
+  onStartStudyMeet,
+  onJoinStudyMeet,
 }: ChatHubViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPeerId, setSelectedPeerId] = useState<string>(() => {
@@ -388,11 +391,11 @@ export function ChatHubView({
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1E1B24]">
-          Student Chat & Calling Hub
+          Student Chat
         </h1>
         <p className="text-sm text-[#787086] mt-1">
           Add classmates by their Special Username (@username), share PDF notes or images up to
-          50MB, and start live study calls.
+          50MB, and launch multi-student Study Meet sessions.
         </p>
       </div>
 
@@ -543,19 +546,19 @@ export function ChatHubView({
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => onStartCall(activePeer, 'audio')}
+                    onClick={() => onJoinStudyMeet()}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] rounded-xl hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] shadow-2xs transition-all duration-150 whitespace-nowrap"
                   >
-                    <Phone className="w-3.5 h-3.5 text-[#8C1D7D]" />
-                    <span className="hidden sm:inline">Voice Call</span>
+                    <Link2 className="w-3.5 h-3.5 text-[#8C1D7D]" />
+                    <span className="hidden sm:inline">Join Meet</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => onStartCall(activePeer, 'video')}
+                    onClick={() => onStartStudyMeet(activePeer)}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl shadow-xs shadow-[#8C1D7D]/20 transition-all duration-150 whitespace-nowrap"
                   >
                     <Video className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Video Call</span>
+                    <span className="hidden sm:inline">Study Meet</span>
                   </button>
                 </div>
               </div>
@@ -592,6 +595,7 @@ export function ChatHubView({
                     const safePreviewUrl = isSafeHttpOrBlobUrl(msg.attachment?.previewUrl)
                       ? msg.attachment?.previewUrl
                       : undefined;
+                    const sharedMeetCode = extractMeetCodeFromMessage(msg.text);
 
                     return (
                       <div
@@ -618,6 +622,47 @@ export function ChatHubView({
                             <p className="leading-relaxed whitespace-pre-wrap break-words">
                               {msg.text}
                             </p>
+                          )}
+
+                          {sharedMeetCode && (
+                            <div
+                              className={`rounded-xl px-3 py-2.5 border flex items-center justify-between gap-3 ${
+                                isMe
+                                  ? 'bg-white/12 border-white/20 text-white'
+                                  : 'bg-[#FAF7FC] border-[#E9D8EE] text-[#1E1B24]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Video
+                                  className={`w-4 h-4 shrink-0 ${
+                                    isMe ? 'text-white' : 'text-[#8C1D7D]'
+                                  }`}
+                                />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold truncate">
+                                    Study Meet Room
+                                  </p>
+                                  <p
+                                    className={`text-[11px] font-mono truncate ${
+                                      isMe ? 'text-white/80' : 'text-[#8C1D7D]'
+                                    }`}
+                                  >
+                                    {sharedMeetCode}
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => onJoinStudyMeet(sharedMeetCode)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                                  isMe
+                                    ? 'bg-white text-[#8C1D7D] hover:bg-[#FAF7FC]'
+                                    : 'bg-[#8C1D7D] text-white hover:bg-[#7A186D]'
+                                }`}
+                              >
+                                Join Meet
+                              </button>
+                            </div>
                           )}
 
                           {msg.attachment && (

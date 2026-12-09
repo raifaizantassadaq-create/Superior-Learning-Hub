@@ -5,6 +5,7 @@ export type NavTab =
   | 'planner'
   | 'quiz'
   | 'chat'
+  | 'meet'
   | 'community'
   | 'opportunities'
   | 'profile'
