@@ -9,6 +9,7 @@ import type {
   AdminUserRecord,
   CallSignalRecord,
   CallSignalType,
+  CampusAnnouncement,
   ChatAttachment,
   ChatMessage,
   CommunityPost,
@@ -1443,4 +1444,333 @@ export async function updateAdminUserStatusInSupabase(
 ): Promise<void> {
   if (!supabase || !isValidUuid(targetUserId)) return;
   await supabase.from('profiles').update({ status }).eq('id', targetUserId);
+}
+
+// ============================================================================
+// 6. CAMPUS ANNOUNCEMENTS (public.announcements + Realtime Sync + RLS Checks)
+// ============================================================================
+
+const ANNOUNCEMENTS_BROADCAST_CHANNEL = 'campus:announcements';
+let announcementsChannel: RealtimeChannel | null = null;
+
+function isMissingColumnError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  const code = error.code ?? '';
+  const msg = (error.message ?? '').toLowerCase();
+  return code === '42703' || code === 'PGRST204' || msg.includes('column');
+}
+
+function isAnnouncementsTableMissing(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = error.code ?? '';
+  const msg = (error.message ?? '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    msg.includes('relation "public.announcements" does not exist') ||
+    msg.includes('relation "announcements" does not exist') ||
+    msg.includes('could not find the table')
+  );
+}
+
+function isPermissionDeniedError(
+  error: { code?: string; message?: string; status?: number } | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = error.code ?? '';
+  const msg = (error.message ?? '').toLowerCase();
+  return (
+    code === '42501' ||
+    error.status === 401 ||
+    error.status === 403 ||
+    msg.includes('row-level security') ||
+    msg.includes('permission denied') ||
+    msg.includes('not allowed')
+  );
+}
+
+function normalizeAnnouncementCategory(raw: unknown): CampusAnnouncement['category'] {
+  if (raw === 'Exam Update' || raw === 'Campus Event') return raw;
+  return 'General Notice';
+}
+
+function mapAnnouncementRow(row: Record<string, unknown>): CampusAnnouncement {
+  return {
+    id: String(row.id ?? `notice-${Date.now()}`),
+    title: String(row.title ?? 'Campus Announcement'),
+    message: String(row.message ?? row.content ?? row.body ?? ''),
+    category: normalizeAnnouncementCategory(row.category),
+    authorUsername: formatAtUsername(String(row.author_username ?? row.posted_by ?? 'faizan00')),
+    updatedAt: formatTimestampLabel((row.updated_at ?? row.created_at) as string | null),
+  };
+}
+
+export async function ensureAdminRoleInSupabaseProfile(userId?: string): Promise<void> {
+  if (!supabase || !isValidUuid(userId)) return;
+  try {
+    await supabase.from('profiles').update({ role: 'admin' }).eq('id', userId);
+  } catch {
+    // Best-effort sync for RLS policies that inspect profiles.role = 'admin'
+  }
+}
+
+export async function fetchAnnouncementsFromSupabase(): Promise<CampusAnnouncement[] | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('announcements')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  if (error) {
+    if (isAnnouncementsTableMissing(error)) return null;
+    return null;
+  }
+  if (!Array.isArray(data)) return null;
+  return data.map((row) => mapAnnouncementRow(row as Record<string, unknown>));
+}
+
+async function broadcastAnnouncementEvent(
+  event: 'announcement-created' | 'announcement-deleted',
+  payload: Record<string, unknown>
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    if (announcementsChannel) {
+      await announcementsChannel.send({
+        type: 'broadcast',
+        event,
+        payload,
+      });
+      return;
+    }
+    const tempChannel = supabase.channel(ANNOUNCEMENTS_BROADCAST_CHANNEL, {
+      config: { broadcast: { self: false, ack: false } },
+    });
+    const ok = await waitForChannelSubscribed(tempChannel, 2500);
+    if (ok) {
+      await tempChannel.send({
+        type: 'broadcast',
+        event,
+        payload,
+      });
+    }
+    void supabase.removeChannel(tempChannel);
+  } catch {
+    // Non-fatal broadcast error
+  }
+}
+
+export async function createAnnouncementInSupabase(
+  payload: Omit<CampusAnnouncement, 'id' | 'authorUsername' | 'updatedAt'>,
+  author: { id?: string; username: string }
+): Promise<{ announcement: CampusAnnouncement; persistedToDb: boolean }> {
+  const localFallback: CampusAnnouncement = {
+    id: `notice-${Date.now()}`,
+    title: payload.title,
+    message: payload.message,
+    category: payload.category,
+    authorUsername: formatAtUsername(author.username),
+    updatedAt: formatTimestampLabel(new Date().toISOString()),
+  };
+
+  if (!supabase) {
+    return { announcement: localFallback, persistedToDb: false };
+  }
+
+  await ensureAdminRoleInSupabaseProfile(author.id);
+
+  const fullInsert: Record<string, unknown> = {
+    title: payload.title,
+    message: payload.message,
+    category: payload.category,
+    author_username: formatAtUsername(author.username),
+    ...(isValidUuid(author.id) ? { author_id: author.id } : {}),
+  };
+
+  let result = await supabase.from('announcements').insert(fullInsert).select('*').single();
+
+  // Retry with minimal columns if optional columns don't exist in user's table
+  if (result.error && isMissingColumnError(result.error)) {
+    result = await supabase
+      .from('announcements')
+      .insert({
+        title: payload.title,
+        message: payload.message,
+      })
+      .select('*')
+      .single();
+
+    if (result.error && isMissingColumnError(result.error)) {
+      result = await supabase
+        .from('announcements')
+        .insert({
+          title: payload.title,
+          content: payload.message,
+        })
+        .select('*')
+        .single();
+    }
+  }
+
+  if (result.error) {
+    if (isAnnouncementsTableMissing(result.error)) {
+      await broadcastAnnouncementEvent('announcement-created', { announcement: localFallback });
+      return { announcement: localFallback, persistedToDb: false };
+    }
+    if (isPermissionDeniedError(result.error)) {
+      throw new Error(
+        `Permission denied by Supabase RLS while publishing to "announcements": ${result.error.message}. Run supabase/announcements_rls.sql in Supabase SQL Editor to grant admin INSERT/DELETE access.`
+      );
+    }
+    throw new Error(
+      formatSupabaseAuthError(result.error, 'Could not publish announcement to Supabase.')
+    );
+  }
+
+  const created = mapAnnouncementRow(result.data as Record<string, unknown>);
+  // Preserve UI category/author if DB table omitted optional columns
+  const merged: CampusAnnouncement = {
+    ...created,
+    category: payload.category,
+    authorUsername: formatAtUsername(author.username),
+  };
+
+  await broadcastAnnouncementEvent('announcement-created', { announcement: merged });
+  return { announcement: merged, persistedToDb: true };
+}
+
+export async function deleteAnnouncementFromSupabase(
+  announcementId: string,
+  adminUserId?: string
+): Promise<{ deletedFromDb: boolean }> {
+  const isLocalOnlyId = announcementId.startsWith('notice-');
+
+  if (!supabase || isLocalOnlyId) {
+    await broadcastAnnouncementEvent('announcement-deleted', { id: announcementId });
+    return { deletedFromDb: false };
+  }
+
+  await ensureAdminRoleInSupabaseProfile(adminUserId);
+
+  const { data, error, status } = await supabase
+    .from('announcements')
+    .delete()
+    .eq('id', announcementId)
+    .select('id');
+
+  if (error) {
+    if (isAnnouncementsTableMissing(error)) {
+      await broadcastAnnouncementEvent('announcement-deleted', { id: announcementId });
+      return { deletedFromDb: false };
+    }
+    if (isPermissionDeniedError({ ...error, status })) {
+      throw new Error(
+        `Permission denied by Supabase RLS while deleting from "announcements": ${error.message}. Apply the admin DELETE policy in supabase/announcements_rls.sql.`
+      );
+    }
+    throw new Error(
+      formatSupabaseAuthError({ ...error, status }, 'Could not delete announcement from Supabase.')
+    );
+  }
+
+  // Catch silent RLS block where DELETE returns 200 OK with 0 rows deleted
+  if (!data || data.length === 0) {
+    const { data: stillExists } = await supabase
+      .from('announcements')
+      .select('id')
+      .eq('id', announcementId)
+      .maybeSingle();
+
+    if (stillExists) {
+      throw new Error(
+        'Delete was blocked by Supabase Row-Level Security (RLS) on the "announcements" table (0 rows deleted). Ensure your admin DELETE RLS policy is applied in Supabase.'
+      );
+    }
+  }
+
+  await broadcastAnnouncementEvent('announcement-deleted', { id: announcementId });
+  return { deletedFromDb: true };
+}
+
+export function subscribeToAnnouncementsRealtime(handlers: {
+  onCreated: (announcement: CampusAnnouncement) => void;
+  onDeleted: (announcementId: string) => void;
+  onRefreshRequested: () => void;
+}): () => void {
+  if (!supabase) return () => {};
+
+  const client = supabase;
+  const channel = client
+    .channel(ANNOUNCEMENTS_BROADCAST_CHANNEL, {
+      config: { broadcast: { self: false, ack: false } },
+    })
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'announcements',
+      },
+      (payload) => {
+        if (payload.new && typeof payload.new === 'object') {
+          handlers.onCreated(mapAnnouncementRow(payload.new as Record<string, unknown>));
+        }
+      }
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'announcements',
+      },
+      () => {
+        handlers.onRefreshRequested();
+      }
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: 'DELETE',
+        schema: 'public',
+        table: 'announcements',
+      },
+      (payload) => {
+        const oldRow = payload.old as Record<string, unknown> | undefined;
+        if (oldRow?.id) {
+          handlers.onDeleted(String(oldRow.id));
+        } else {
+          handlers.onRefreshRequested();
+        }
+      }
+    )
+    .on('broadcast', { event: 'announcement-created' }, (msg) => {
+      const created = msg.payload?.announcement as CampusAnnouncement | undefined;
+      if (created?.id) {
+        handlers.onCreated(created);
+      } else {
+        handlers.onRefreshRequested();
+      }
+    })
+    .on('broadcast', { event: 'announcement-deleted' }, (msg) => {
+      const deletedId = msg.payload?.id;
+      if (typeof deletedId === 'string' && deletedId) {
+        handlers.onDeleted(deletedId);
+      } else {
+        handlers.onRefreshRequested();
+      }
+    })
+    .subscribe();
+
+  announcementsChannel = channel;
+
+  return () => {
+    if (announcementsChannel === channel) {
+      announcementsChannel = null;
+    }
+    void client.removeChannel(channel);
+  };
 }

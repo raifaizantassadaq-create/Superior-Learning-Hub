@@ -48,11 +48,15 @@ import { supabase } from './lib/supabaseClient';
 import {
   broadcastConversationMessage,
   buildConversationRoomId,
+  createAnnouncementInSupabase,
   createCommunityPostInSupabase,
   createFeedbackInSupabase,
   createLostFoundInSupabase,
+  deleteAnnouncementFromSupabase,
   deleteCommunityPostInSupabase,
+  ensureAdminRoleInSupabaseProfile,
   fetchAdminUsersFromSupabase,
+  fetchAnnouncementsFromSupabase,
   fetchCommunityPostsFromSupabase,
   fetchFeedbackFromSupabase,
   fetchLostFoundFromSupabase,
@@ -65,6 +69,7 @@ import {
   persistAddedContact,
   sendMessageToSupabase,
   signOutStudent,
+  subscribeToAnnouncementsRealtime,
   subscribeToConversationRoom,
   subscribeToUserMessages,
   updateAdminUserStatusInSupabase,
@@ -158,7 +163,8 @@ const SIDEBAR_GROUPS: NavGroup[] = [
   },
 ];
 
-const CAMPUS_ANNOUNCEMENT_STORAGE_KEY = 'slh_campus_announcement_v1';
+const CAMPUS_ANNOUNCEMENTS_STORAGE_KEY = 'slh_campus_announcements_v2';
+const LEGACY_ANNOUNCEMENT_STORAGE_KEY = 'slh_campus_announcement_v1';
 
 const DEFAULT_CAMPUS_ANNOUNCEMENT: CampusAnnouncement = {
   id: 'notice-welcome',
@@ -170,29 +176,54 @@ const DEFAULT_CAMPUS_ANNOUNCEMENT: CampusAnnouncement = {
   updatedAt: 'Today',
 };
 
-function loadSavedAnnouncement(): CampusAnnouncement | null {
+function normalizeStoredAnnouncement(
+  parsed: Partial<CampusAnnouncement>
+): CampusAnnouncement | null {
+  if (typeof parsed.title !== 'string' || typeof parsed.message !== 'string') return null;
+  return {
+    id: parsed.id || `notice-${Date.now()}`,
+    title: parsed.title,
+    message: parsed.message,
+    category:
+      parsed.category === 'Exam Update' || parsed.category === 'Campus Event'
+        ? parsed.category
+        : 'General Notice',
+    authorUsername: parsed.authorUsername || '@faizan00',
+    updatedAt: parsed.updatedAt || 'Recently',
+  };
+}
+
+function loadSavedAnnouncements(): CampusAnnouncement[] {
   try {
-    const raw = window.localStorage.getItem(CAMPUS_ANNOUNCEMENT_STORAGE_KEY);
-    if (raw === null) return DEFAULT_CAMPUS_ANNOUNCEMENT;
-    if (raw === 'null' || raw === '') return null;
-    const parsed = JSON.parse(raw) as Partial<CampusAnnouncement>;
-    if (typeof parsed.title === 'string' && typeof parsed.message === 'string') {
-      return {
-        id: parsed.id || 'notice-saved',
-        title: parsed.title,
-        message: parsed.message,
-        category:
-          parsed.category === 'Exam Update' || parsed.category === 'Campus Event'
-            ? parsed.category
-            : 'General Notice',
-        authorUsername: parsed.authorUsername || '@faizan00',
-        updatedAt: parsed.updatedAt || 'Recently',
-      };
+    const rawList = window.localStorage.getItem(CAMPUS_ANNOUNCEMENTS_STORAGE_KEY);
+    if (rawList !== null) {
+      const parsed = JSON.parse(rawList);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((item) => normalizeStoredAnnouncement(item as Partial<CampusAnnouncement>))
+          .filter((item): item is CampusAnnouncement => item !== null);
+      }
+    }
+    const legacyRaw = window.localStorage.getItem(LEGACY_ANNOUNCEMENT_STORAGE_KEY);
+    if (legacyRaw === 'null' || legacyRaw === '') return [];
+    if (legacyRaw) {
+      const legacyItem = normalizeStoredAnnouncement(
+        JSON.parse(legacyRaw) as Partial<CampusAnnouncement>
+      );
+      return legacyItem ? [legacyItem] : [];
     }
   } catch {
     // Ignore storage read errors in restricted iframes
   }
-  return DEFAULT_CAMPUS_ANNOUNCEMENT;
+  return [DEFAULT_CAMPUS_ANNOUNCEMENT];
+}
+
+function saveAnnouncementsLocally(items: CampusAnnouncement[]): void {
+  try {
+    window.localStorage.setItem(CAMPUS_ANNOUNCEMENTS_STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage write errors
+  }
 }
 
 function isAdminUrlRequested(): boolean {
@@ -253,8 +284,8 @@ export default function App() {
   const [badges, setBadges] = useState<BadgeItem[]>(INITIAL_BADGES);
   const [feedbackList, setFeedbackList] = useState<FeedbackSubmission[]>(INITIAL_FEEDBACK);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>(INITIAL_ADMIN_USERS);
-  const [campusAnnouncement, setCampusAnnouncement] = useState<CampusAnnouncement | null>(() =>
-    loadSavedAnnouncement()
+  const [announcements, setAnnouncements] = useState<CampusAnnouncement[]>(() =>
+    loadSavedAnnouncements()
   );
 
   // Designated admin check: strictly @faizan00 or su92-bssem-f25-231@superior.edu.pk
@@ -280,20 +311,70 @@ export default function App() {
     setIsSupabaseAuthenticated(true);
     setViewMode('dashboard');
 
-    const [loadedPeers, dbPosts, dbLostFound, dbFeedback, dbAdminUsers] = await Promise.all([
-      loadAddedContactsAndHistory(user.id, studentProfile.username),
-      fetchCommunityPostsFromSupabase(),
-      fetchLostFoundFromSupabase(),
-      fetchFeedbackFromSupabase(),
-      fetchAdminUsersFromSupabase(),
-    ]);
+    if (resolvedRole === 'admin') {
+      void ensureAdminRoleInSupabaseProfile(user.id);
+    }
+
+    const [loadedPeers, dbPosts, dbLostFound, dbFeedback, dbAdminUsers, dbAnnouncements] =
+      await Promise.all([
+        loadAddedContactsAndHistory(user.id, studentProfile.username),
+        fetchCommunityPostsFromSupabase(),
+        fetchLostFoundFromSupabase(),
+        fetchFeedbackFromSupabase(),
+        fetchAdminUsersFromSupabase(),
+        fetchAnnouncementsFromSupabase(),
+      ]);
 
     setPeers(loadedPeers);
     if (dbPosts) setPosts(dbPosts);
     if (dbLostFound) setLostFoundItems(dbLostFound);
     if (dbFeedback) setFeedbackList(dbFeedback);
     if (dbAdminUsers) setAdminUsers(dbAdminUsers);
+    if (dbAnnouncements !== null) {
+      setAnnouncements(dbAnnouncements);
+      saveAnnouncementsLocally(dbAnnouncements);
+    }
   }, []);
+
+  // Real-time announcements sync across all students & admins (Supabase Realtime + Broadcast + storage)
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === CAMPUS_ANNOUNCEMENTS_STORAGE_KEY) {
+        setAnnouncements(loadSavedAnnouncements());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    const unsubscribe = subscribeToAnnouncementsRealtime({
+      onCreated: (created) => {
+        setAnnouncements((prev) => {
+          const next = [created, ...prev.filter((item) => item.id !== created.id)];
+          saveAnnouncementsLocally(next);
+          return next;
+        });
+      },
+      onDeleted: (deletedId) => {
+        setAnnouncements((prev) => {
+          const next = prev.filter((item) => item.id !== deletedId);
+          saveAnnouncementsLocally(next);
+          return next;
+        });
+      },
+      onRefreshRequested: () => {
+        void fetchAnnouncementsFromSupabase().then((fresh) => {
+          if (fresh !== null) {
+            setAnnouncements(fresh);
+            saveAnnouncementsLocally(fresh);
+          }
+        });
+      },
+    });
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      unsubscribe();
+    };
+  }, [isSupabaseAuthenticated]);
 
   // Listen to Supabase Auth session & onAuthStateChange
   useEffect(() => {
@@ -1016,10 +1097,26 @@ export default function App() {
     []
   );
 
-  const handleSaveAnnouncement = useCallback(
-    (payload: Omit<CampusAnnouncement, 'id' | 'authorUsername' | 'updatedAt'>) => {
-      if (!isAdmin) return;
-      const next: CampusAnnouncement = {
+  const handlePublishAnnouncement = useCallback(
+    async (payload: Omit<CampusAnnouncement, 'id' | 'authorUsername' | 'updatedAt'>) => {
+      if (!isAdmin) {
+        throw new Error('Administrator privileges are required to publish announcements.');
+      }
+
+      if (isSupabaseAuthenticated) {
+        const { announcement: created } = await createAnnouncementInSupabase(payload, {
+          id: profile.id,
+          username: profile.username,
+        });
+        setAnnouncements((prev) => {
+          const next = [created, ...prev.filter((item) => item.id !== created.id)];
+          saveAnnouncementsLocally(next);
+          return next;
+        });
+        return;
+      }
+
+      const localNotice: CampusAnnouncement = {
         id: `notice-${Date.now()}`,
         title: payload.title,
         message: payload.message,
@@ -1027,25 +1124,33 @@ export default function App() {
         authorUsername: profile.username,
         updatedAt: formatTimestampLabel(new Date().toISOString()),
       };
-      setCampusAnnouncement(next);
-      try {
-        window.localStorage.setItem(CAMPUS_ANNOUNCEMENT_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage write errors
-      }
+      setAnnouncements((prev) => {
+        const next = [localNotice, ...prev];
+        saveAnnouncementsLocally(next);
+        return next;
+      });
     },
-    [isAdmin, profile.username]
+    [isAdmin, isSupabaseAuthenticated, profile.id, profile.username]
   );
 
-  const handleClearAnnouncement = useCallback(() => {
-    if (!isAdmin) return;
-    setCampusAnnouncement(null);
-    try {
-      window.localStorage.setItem(CAMPUS_ANNOUNCEMENT_STORAGE_KEY, 'null');
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [isAdmin]);
+  const handleDeleteAnnouncement = useCallback(
+    async (announcementId: string) => {
+      if (!isAdmin) {
+        throw new Error('Administrator privileges are required to delete announcements.');
+      }
+
+      if (isSupabaseAuthenticated) {
+        await deleteAnnouncementFromSupabase(announcementId, profile.id);
+      }
+
+      setAnnouncements((prev) => {
+        const next = prev.filter((item) => item.id !== announcementId);
+        saveAnnouncementsLocally(next);
+        return next;
+      });
+    },
+    [isAdmin, isSupabaseAuthenticated, profile.id]
+  );
 
   const handleToggleUserStatus = useCallback(
     (userId: string) => {
@@ -1085,15 +1190,8 @@ export default function App() {
     setFeedbackList(INITIAL_FEEDBACK);
     if (!isSupabaseAuthenticated) {
       setAdminUsers(INITIAL_ADMIN_USERS);
-    }
-    setCampusAnnouncement(DEFAULT_CAMPUS_ANNOUNCEMENT);
-    try {
-      window.localStorage.setItem(
-        CAMPUS_ANNOUNCEMENT_STORAGE_KEY,
-        JSON.stringify(DEFAULT_CAMPUS_ANNOUNCEMENT)
-      );
-    } catch {
-      // Ignore storage write errors
+      setAnnouncements([DEFAULT_CAMPUS_ANNOUNCEMENT]);
+      saveAnnouncementsLocally([DEFAULT_CAMPUS_ANNOUNCEMENT]);
     }
   }, [isAdmin, isSupabaseAuthenticated]);
 
@@ -1711,7 +1809,7 @@ export default function App() {
                 tasks={tasks}
                 peers={peers}
                 activities={activities}
-                announcement={campusAnnouncement}
+                announcements={announcements}
                 isAdmin={isAdmin}
                 onToggleTask={handleToggleTask}
                 onNavigate={setActiveTab}
@@ -1831,12 +1929,12 @@ export default function App() {
                 totalMessagesCount={totalChatMessagesCount}
                 quizzesCompleted={profile.quizzesCompleted}
                 notesCount={notes.length}
-                announcement={campusAnnouncement}
+                announcements={announcements}
                 flaggedPosts={posts.filter((p) => p.flagged)}
                 lostFoundItems={lostFoundItems}
                 feedbackList={feedbackList}
-                onSaveAnnouncement={handleSaveAnnouncement}
-                onClearAnnouncement={handleClearAnnouncement}
+                onPublishAnnouncement={handlePublishAnnouncement}
+                onDeleteAnnouncement={handleDeleteAnnouncement}
                 onToggleUserStatus={handleToggleUserStatus}
                 onRemoveTestUser={handleRemoveTestUser}
                 onResetTestData={handleResetTestData}

@@ -24,7 +24,7 @@ interface OverviewViewProps {
   tasks: StudyTask[];
   peers: PeerContact[];
   activities: ActivityEvent[];
-  announcement?: CampusAnnouncement | null;
+  announcements?: CampusAnnouncement[];
   isAdmin?: boolean;
   onToggleTask: (taskId: string) => void;
   onNavigate: (tab: NavTab) => void;
@@ -36,7 +36,7 @@ export function OverviewView({
   tasks,
   peers,
   activities,
-  announcement,
+  announcements = [],
   isAdmin = false,
   onToggleTask,
   onNavigate,
@@ -78,42 +78,46 @@ export function OverviewView({
         </div>
       </div>
 
-      {/* Campus Announcement Banner (Published via Admin Panel) */}
-      {announcement && (
-        <section
-          aria-label="Campus announcement"
-          className="bg-white/95 border border-[#E9D8EE] rounded-2xl p-4 sm:p-5 shadow-sm shadow-[#8C1D7D]/[0.04] flex flex-col sm:flex-row sm:items-start justify-between gap-4"
-        >
-          <div className="flex items-start gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#F4EEF8] border border-[#E9D8EE] text-[#8C1D7D] flex items-center justify-center shrink-0 mt-0.5">
-              <Megaphone className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-[#8C1D7D]">
-                Campus Announcement · {announcement.category}
-              </p>
-              <h2 className="font-display text-sm sm:text-base font-semibold text-[#1E1B24] mt-0.5">
-                {announcement.title}
-              </h2>
-              <p className="text-xs sm:text-sm text-[#524B5E] mt-1 leading-relaxed">
-                {announcement.message}
-              </p>
-              <p className="text-[11px] text-[#8E849D] mt-1.5 tabular-nums">
-                Posted by <span className="font-mono text-[#8C1D7D]">{announcement.authorUsername}</span> ·{' '}
-                {announcement.updatedAt}
-              </p>
-            </div>
-          </div>
-
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => onNavigate('admin')}
-              className="px-3 py-1.5 text-xs font-medium text-[#8C1D7D] bg-[#F4EEF8] hover:bg-[#ECE0F4] border border-[#E9D8EE] rounded-xl transition-colors whitespace-nowrap shrink-0 self-start"
+      {/* Campus Announcements (Published via Admin Panel) */}
+      {announcements.length > 0 && (
+        <section aria-label="Campus announcements" className="space-y-3">
+          {announcements.map((item) => (
+            <div
+              key={item.id}
+              className="bg-white/95 border border-[#E9D8EE] rounded-2xl p-4 sm:p-5 shadow-sm shadow-[#8C1D7D]/[0.04] flex flex-col sm:flex-row sm:items-start justify-between gap-4"
             >
-              Edit in Admin Panel
-            </button>
-          )}
+              <div className="flex items-start gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#F4EEF8] border border-[#E9D8EE] text-[#8C1D7D] flex items-center justify-center shrink-0 mt-0.5">
+                  <Megaphone className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#8C1D7D]">
+                    Campus Announcement · {item.category}
+                  </p>
+                  <h2 className="font-display text-sm sm:text-base font-semibold text-[#1E1B24] mt-0.5">
+                    {item.title}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#524B5E] mt-1 leading-relaxed">
+                    {item.message}
+                  </p>
+                  <p className="text-[11px] text-[#8E849D] mt-1.5 tabular-nums">
+                    Posted by <span className="font-mono text-[#8C1D7D]">{item.authorUsername}</span>{' '}
+                    · {item.updatedAt}
+                  </p>
+                </div>
+              </div>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('admin')}
+                  className="px-3 py-1.5 text-xs font-medium text-[#8C1D7D] bg-[#F4EEF8] hover:bg-[#ECE0F4] border border-[#E9D8EE] rounded-xl transition-colors whitespace-nowrap shrink-0 self-start"
+                >
+                  Manage in Admin Panel
+                </button>
+              )}
+            </div>
+          ))}
         </section>
       )}
 

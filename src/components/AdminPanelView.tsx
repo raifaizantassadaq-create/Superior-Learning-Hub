@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  Loader2,
   Megaphone,
   RotateCcw,
   Search,
@@ -33,14 +35,14 @@ interface AdminPanelViewProps {
   totalMessagesCount: number;
   quizzesCompleted: number;
   notesCount: number;
-  announcement: CampusAnnouncement | null;
+  announcements: CampusAnnouncement[];
   flaggedPosts: CommunityPost[];
   lostFoundItems: LostFoundItem[];
   feedbackList: FeedbackSubmission[];
-  onSaveAnnouncement: (
+  onPublishAnnouncement: (
     payload: Omit<CampusAnnouncement, 'id' | 'authorUsername' | 'updatedAt'>
-  ) => void;
-  onClearAnnouncement: () => void;
+  ) => Promise<void> | void;
+  onDeleteAnnouncement: (announcementId: string) => Promise<void> | void;
   onToggleUserStatus: (userId: string) => void;
   onRemoveTestUser: (userId: string) => void;
   onResetTestData: () => void;
@@ -59,12 +61,12 @@ export function AdminPanelView({
   totalMessagesCount,
   quizzesCompleted,
   notesCount,
-  announcement,
+  announcements,
   flaggedPosts,
   lostFoundItems,
   feedbackList,
-  onSaveAnnouncement,
-  onClearAnnouncement,
+  onPublishAnnouncement,
+  onDeleteAnnouncement,
   onToggleUserStatus,
   onRemoveTestUser,
   onResetTestData,
@@ -75,19 +77,16 @@ export function AdminPanelView({
 }: AdminPanelViewProps) {
   const [section, setSection] = useState<'users' | 'moderation' | 'lost-found' | 'inbox'>('users');
   const [userSearch, setUserSearch] = useState('');
-  const [noticeTitle, setNoticeTitle] = useState(announcement?.title ?? '');
-  const [noticeMessage, setNoticeMessage] = useState(announcement?.message ?? '');
-  const [noticeCategory, setNoticeCategory] = useState<CampusAnnouncement['category']>(
-    announcement?.category ?? 'General Notice'
-  );
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeMessage, setNoticeMessage] = useState('');
+  const [noticeCategory, setNoticeCategory] =
+    useState<CampusAnnouncement['category']>('General Notice');
+  const [publishingNotice, setPublishingNotice] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingNoticeId, setDeletingNoticeId] = useState<string | null>(null);
   const [noticeSavedFlash, setNoticeSavedFlash] = useState<string | null>(null);
+  const [noticeError, setNoticeError] = useState<string | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-
-  useEffect(() => {
-    setNoticeTitle(announcement?.title ?? '');
-    setNoticeMessage(announcement?.message ?? '');
-    setNoticeCategory(announcement?.category ?? 'General Notice');
-  }, [announcement]);
 
   const normalizedUsers = useMemo(() => {
     const mapped = adminUsers.map((u) => {
@@ -182,34 +181,60 @@ export function AdminPanelView({
   const activeUsersCount = normalizedUsers.filter((u) => u.status === 'Active').length;
   const studentOnlyCount = normalizedUsers.filter((u) => u.role !== 'Admin').length;
 
-  const handlePublishAnnouncement = (e: FormEvent) => {
+  const handlePublishAnnouncement = async (e: FormEvent) => {
     e.preventDefault();
     const trimmedTitle = noticeTitle.trim();
     const trimmedMessage = noticeMessage.trim();
-    if (!trimmedTitle || !trimmedMessage) return;
+    if (!trimmedTitle || !trimmedMessage || publishingNotice) return;
 
-    onSaveAnnouncement({
-      title: trimmedTitle,
-      message: trimmedMessage,
-      category: noticeCategory,
-    });
-    setNoticeSavedFlash('Campus announcement updated on the student dashboard.');
-    setTimeout(() => setNoticeSavedFlash(null), 3500);
+    setNoticeError(null);
+    setNoticeSavedFlash(null);
+    setPublishingNotice(true);
+    try {
+      await onPublishAnnouncement({
+        title: trimmedTitle,
+        message: trimmedMessage,
+        category: noticeCategory,
+      });
+      setNoticeTitle('');
+      setNoticeMessage('');
+      setNoticeCategory('General Notice');
+      setNoticeSavedFlash('Announcement published to all student dashboards.');
+      window.setTimeout(() => setNoticeSavedFlash(null), 3500);
+    } catch (err) {
+      setNoticeError(
+        err instanceof Error ? err.message : 'Unable to publish announcement right now.'
+      );
+    } finally {
+      setPublishingNotice(false);
+    }
   };
 
-  const handleClearNotice = () => {
-    onClearAnnouncement();
-    setNoticeTitle('');
-    setNoticeMessage('');
-    setNoticeSavedFlash('Campus announcement cleared from the student dashboard.');
-    setTimeout(() => setNoticeSavedFlash(null), 3500);
+  const handleConfirmDeleteAnnouncement = async (announcementId: string) => {
+    if (deletingNoticeId) return;
+    setNoticeError(null);
+    setNoticeSavedFlash(null);
+    setDeletingNoticeId(announcementId);
+    try {
+      await onDeleteAnnouncement(announcementId);
+      setConfirmDeleteId(null);
+      setNoticeSavedFlash('Announcement deleted for all students.');
+      window.setTimeout(() => setNoticeSavedFlash(null), 3500);
+    } catch (err) {
+      setNoticeError(
+        err instanceof Error ? err.message : 'Unable to delete announcement right now.'
+      );
+    } finally {
+      setDeletingNoticeId(null);
+    }
   };
 
   const handleConfirmReset = () => {
     onResetTestData();
     setConfirmResetOpen(false);
+    setNoticeError(null);
     setNoticeSavedFlash('Local demo data restored to clean presentation state.');
-    setTimeout(() => setNoticeSavedFlash(null), 3500);
+    window.setTimeout(() => setNoticeSavedFlash(null), 3500);
   };
 
   return (
@@ -300,10 +325,10 @@ export function AdminPanelView({
         </div>
       </section>
 
-      {/* Campus Announcement Publisher */}
+      {/* Campus Announcements Publisher & Management List */}
       <section
-        aria-label="Campus announcement publisher"
-        className="bg-white border border-[#E9D8EE] rounded-2xl shadow-sm shadow-[#8C1D7D]/[0.04] p-5 sm:p-6 space-y-4"
+        aria-label="Campus announcements management"
+        className="bg-white border border-[#E9D8EE] rounded-2xl shadow-sm shadow-[#8C1D7D]/[0.04] p-5 sm:p-6 space-y-5"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-start gap-3">
@@ -312,19 +337,18 @@ export function AdminPanelView({
             </div>
             <div>
               <h2 className="font-display text-base font-semibold text-[#1E1B24]">
-                Campus Announcement
+                Campus Announcements
               </h2>
               <p className="text-xs text-[#787086] mt-0.5">
-                Publish or update a campus-wide notice displayed directly on the Student Dashboard.
+                Publish new campus-wide notices or remove announcements from every student&apos;s
+                dashboard immediately.
               </p>
             </div>
           </div>
 
-          {announcement && (
-            <span className="text-xs text-[#787086] tabular-nums shrink-0">
-              Live · Updated {announcement.updatedAt}
-            </span>
-          )}
+          <span className="text-xs text-[#787086] tabular-nums shrink-0">
+            {announcements.length} {announcements.length === 1 ? 'active notice' : 'active notices'}
+          </span>
         </div>
 
         {noticeSavedFlash && (
@@ -337,7 +361,17 @@ export function AdminPanelView({
           </div>
         )}
 
-        <form onSubmit={handlePublishAnnouncement} className="space-y-3.5">
+        {noticeError && (
+          <div
+            role="alert"
+            className="px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700 flex items-start gap-2"
+          >
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <span className="leading-relaxed">{noticeError}</span>
+          </div>
+        )}
+
+        <form onSubmit={(e) => void handlePublishAnnouncement(e)} className="space-y-3.5">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
             <div className="md:col-span-8">
               <label
@@ -401,30 +435,120 @@ export function AdminPanelView({
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <p className="text-xs text-[#787086]">
-              Visible immediately on Dashboard Overview as posted by{' '}
+              Visible immediately on every student&apos;s dashboard as posted by{' '}
               <span className="font-mono text-[#8C1D7D]">{currentUser.username}</span>.
             </p>
-            <div className="flex items-center gap-2 shrink-0">
-              {announcement && (
-                <button
-                  type="button"
-                  onClick={handleClearNotice}
-                  className="px-3.5 py-2 text-xs font-medium text-[#524B5E] bg-white border border-[#E9D8EE] hover:border-red-200 hover:bg-red-50 hover:text-red-700 rounded-xl transition-all duration-150 whitespace-nowrap"
-                >
-                  Clear Notice
-                </button>
-              )}
-              <button
-                type="submit"
-                disabled={!noticeTitle.trim() || !noticeMessage.trim()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 rounded-xl shadow-xs shadow-[#8C1D7D]/20 transition-all duration-150 whitespace-nowrap"
-              >
+            <button
+              type="submit"
+              disabled={publishingNotice || !noticeTitle.trim() || !noticeMessage.trim()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 rounded-xl shadow-xs shadow-[#8C1D7D]/20 transition-all duration-150 whitespace-nowrap"
+            >
+              {publishingNotice ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
                 <Send className="w-3.5 h-3.5" />
-                {announcement ? 'Update Announcement' : 'Publish Announcement'}
-              </button>
-            </div>
+              )}
+              {publishingNotice ? 'Publishing...' : 'Publish Announcement'}
+            </button>
           </div>
         </form>
+
+        {/* Published Announcements Management List */}
+        <div className="pt-4 border-t border-[#F1E6F5] space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-[#787086]">
+              Published Announcements
+            </h3>
+          </div>
+
+          {announcements.length === 0 ? (
+            <div className="rounded-xl bg-[#FAF7FC] border border-[#E9D8EE]/80 px-4 py-5 text-center">
+              <p className="text-xs font-medium text-[#524B5E]">
+                No announcements currently published.
+              </p>
+              <p className="text-[11px] text-[#787086] mt-0.5">
+                Publish a notice above to display it on every student&apos;s dashboard.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {announcements.map((item) => {
+                const isConfirming = confirmDeleteId === item.id;
+                const isDeleting = deletingNoticeId === item.id;
+
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl bg-[#FAF7FC] border border-[#E9D8EE] p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3.5"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="font-semibold text-[#8C1D7D]">{item.category}</span>
+                        <span className="text-[#8E849D]">·</span>
+                        <span className="font-mono text-[#787086]">{item.authorUsername}</span>
+                        <span className="text-[#8E849D]">·</span>
+                        <span className="text-[#8E849D] tabular-nums">{item.updatedAt}</span>
+                      </div>
+                      <h4 className="text-sm font-semibold text-[#1E1B24]">{item.title}</h4>
+                      <p className="text-xs text-[#524B5E] leading-relaxed">{item.message}</p>
+                    </div>
+
+                    <div className="shrink-0 flex items-center justify-end gap-2 self-end sm:self-start">
+                      {!isConfirming ? (
+                        <button
+                          type="button"
+                          disabled={Boolean(deletingNoticeId)}
+                          onClick={() => {
+                            setNoticeError(null);
+                            setConfirmDeleteId(item.id);
+                          }}
+                          aria-label={`Delete announcement ${item.title}`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 hover:border-red-300 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
+                        </button>
+                      ) : (
+                        <div
+                          role="alertdialog"
+                          aria-label="Confirm delete announcement"
+                          className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-white border border-red-200 shadow-xs"
+                        >
+                          <span className="text-xs font-medium text-red-800">
+                            Delete this announcement for all students?
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() => void handleConfirmDeleteAnnouncement(item.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+                            >
+                              {isDeleting ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3 h-3" />
+                              )}
+                              {isDeleting ? 'Deleting...' : 'Delete'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isDeleting}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2.5 py-1 text-xs font-medium text-[#524B5E] hover:text-[#1E1B24] bg-[#FAF7FC] border border-[#E9D8EE] rounded-lg transition-colors whitespace-nowrap"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Management Section Switcher */}
