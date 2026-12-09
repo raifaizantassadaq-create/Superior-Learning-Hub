@@ -1,6 +1,38 @@
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_PREFIX = 'SLH';
-const JITSI_ROOM_PREFIX = 'SuperiorLearningHub_';
+const HOSTED_ROOMS_STORAGE_KEY = 'slh_hosted_meet_codes_v1';
+
+function readHostedCodes(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(HOSTED_ROOMS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function markRoomHostedByMe(roomCode: string): void {
+  const normalized = normalizeMeetingCode(roomCode);
+  if (!normalized || typeof window === 'undefined') return;
+  try {
+    const existing = readHostedCodes().filter((code) => code !== normalized);
+    const next = [normalized, ...existing].slice(0, 25);
+    window.localStorage.setItem(HOSTED_ROOMS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function isRoomHostedByMe(roomCode: string): boolean {
+  const normalized = normalizeMeetingCode(roomCode);
+  if (!normalized) return false;
+  return readHostedCodes().includes(normalized);
+}
 
 export function generateMeetingCode(): string {
   let suffix = '';
@@ -16,7 +48,9 @@ export function generateMeetingCode(): string {
       suffix += ROOM_ALPHABET[Math.floor(Math.random() * ROOM_ALPHABET.length)];
     }
   }
-  return `${ROOM_PREFIX}-${suffix}`;
+  const code = `${ROOM_PREFIX}-${suffix}`;
+  markRoomHostedByMe(code);
+  return code;
 }
 
 export function normalizeMeetingCode(rawInput: string): string | null {
@@ -29,24 +63,18 @@ export function normalizeMeetingCode(rawInput: string): string | null {
   const meetParamMatch = trimmed.match(/[?&]meet=([A-Za-z0-9_-]+)/i);
   if (meetParamMatch?.[1]) {
     candidate = meetParamMatch[1];
-  } else {
-    // Handle pasted Jitsi URL or room name (e.g. meet.jit.si/SuperiorLearningHub_SLH-XXXXXX)
-    const jitsiMatch = trimmed.match(/SuperiorLearningHub_([A-Za-z0-9-]+)/i);
-    if (jitsiMatch?.[1]) {
-      candidate = jitsiMatch[1];
-    } else if (/^https?:\/\//i.test(trimmed)) {
-      try {
-        const parsed = new URL(trimmed);
-        const qp = parsed.searchParams.get('meet');
-        if (qp) {
-          candidate = qp;
-        } else {
-          const lastSeg = parsed.pathname.split('/').filter(Boolean).pop();
-          if (lastSeg) candidate = lastSeg;
-        }
-      } catch {
-        // Keep raw candidate
+  } else if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      const qp = parsed.searchParams.get('meet');
+      if (qp) {
+        candidate = qp;
+      } else {
+        const lastSeg = parsed.pathname.split('/').filter(Boolean).pop();
+        if (lastSeg) candidate = lastSeg;
       }
+    } catch {
+      // Keep raw candidate
     }
   }
 
@@ -67,9 +95,9 @@ export function normalizeMeetingCode(rawInput: string): string | null {
   return candidate;
 }
 
-export function buildJitsiRoomName(roomCode: string): string {
-  const normalized = normalizeMeetingCode(roomCode) ?? generateMeetingCode();
-  return `${JITSI_ROOM_PREFIX}${normalized}`;
+export function buildMeetChannelName(roomCode: string): string {
+  const normalized = normalizeMeetingCode(roomCode) ?? roomCode.toUpperCase();
+  return `study-meet:${normalized}`;
 }
 
 export function buildMeetingShareUrl(roomCode: string): string {
@@ -115,20 +143,4 @@ export function extractMeetCodeFromMessage(text: string): string | null {
     return normalizeMeetingCode(codeMatch[1]);
   }
   return null;
-}
-
-export function buildDirectJitsiIframeUrl(roomCode: string, displayName: string): string {
-  const jitsiRoom = buildJitsiRoomName(roomCode);
-  const safeDisplayName = encodeURIComponent(JSON.stringify(displayName || 'Student'));
-  const hashParams = [
-    `userInfo.displayName=${safeDisplayName}`,
-    'config.prejoinPageEnabled=false',
-    'config.disableDeepLinking=true',
-    'config.startWithAudioMuted=false',
-    'config.startWithVideoMuted=false',
-    'config.enableWelcomePage=false',
-    'interfaceConfig.SHOW_JITSI_WATERMARK=false',
-    'interfaceConfig.MOBILE_APP_PROMO=false',
-  ].join('&');
-  return `https://meet.jit.si/${encodeURIComponent(jitsiRoom)}#${hashParams}`;
 }

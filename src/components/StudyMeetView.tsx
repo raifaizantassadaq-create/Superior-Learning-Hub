@@ -1,105 +1,49 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  AlertCircle,
   Check,
   Copy,
+  Crown,
   Hand,
   Link2,
   Loader2,
-  Maximize2,
+  Lock,
   MessageSquareShare,
   Mic,
   MicOff,
-  Minimize2,
+  MonitorOff,
   MonitorUp,
   PhoneOff,
   Plus,
   RefreshCw,
   Send,
+  ShieldCheck,
   Users,
   Video,
   VideoOff,
   X,
 } from 'lucide-react';
 import {
-  buildDirectJitsiIframeUrl,
-  buildJitsiRoomName,
   buildMeetingChatInviteText,
   buildMeetingShareUrl,
   generateMeetingCode,
+  isRoomHostedByMe,
+  markRoomHostedByMe,
   normalizeMeetingCode,
 } from '../lib/studyMeet';
+import {
+  StudyMeetRoomController,
+  type StudyMeetParticipant,
+  type StudyMeetRoomState,
+} from '../lib/studyMeetRtc';
 import type { PeerContact, StudentProfile } from '../types';
 import { Avatar } from './Avatar';
-
-interface JitsiExternalAPIInstance {
-  executeCommand: (command: string, ...args: unknown[]) => void;
-  addListener: (event: string, listener: (...args: unknown[]) => void) => void;
-  getNumberOfParticipants?: () => number;
-  getIFrame?: () => HTMLIFrameElement | null;
-  dispose: () => void;
-}
-
-type JitsiExternalAPIConstructor = new (
-  domain: string,
-  options: Record<string, unknown>
-) => JitsiExternalAPIInstance;
-
-declare global {
-  interface Window {
-    JitsiMeetExternalAPI?: JitsiExternalAPIConstructor;
-  }
-}
-
-let jitsiScriptPromise: Promise<JitsiExternalAPIConstructor> | null = null;
-
-function loadJitsiExternalApi(): Promise<JitsiExternalAPIConstructor> {
-  if (typeof window === 'undefined') {
-    return Promise.reject(new Error('Window unavailable'));
-  }
-  if (window.JitsiMeetExternalAPI) {
-    return Promise.resolve(window.JitsiMeetExternalAPI);
-  }
-  if (jitsiScriptPromise) return jitsiScriptPromise;
-
-  jitsiScriptPromise = new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      'script[data-jitsi-external-api="true"]'
-    );
-    if (existing) {
-      existing.addEventListener('load', () => {
-        if (window.JitsiMeetExternalAPI) resolve(window.JitsiMeetExternalAPI);
-        else reject(new Error('JitsiMeetExternalAPI unavailable after script load'));
-      });
-      existing.addEventListener('error', () => reject(new Error('Failed to load Jitsi API')));
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = 'https://meet.jit.si/external_api.js';
-    script.async = true;
-    script.dataset.jitsiExternalApi = 'true';
-    script.onload = () => {
-      if (window.JitsiMeetExternalAPI) {
-        resolve(window.JitsiMeetExternalAPI);
-      } else {
-        jitsiScriptPromise = null;
-        reject(new Error('JitsiMeetExternalAPI did not initialize'));
-      }
-    };
-    script.onerror = () => {
-      jitsiScriptPromise = null;
-      reject(new Error('Failed to load meet.jit.si External API'));
-    };
-    document.head.appendChild(script);
-  });
-
-  return jitsiScriptPromise;
-}
 
 interface RecentMeetingRecord {
   code: string;
   topic: string;
   joinedAt: string;
+  wasHost: boolean;
 }
 
 interface StudyMeetViewProps {
@@ -110,6 +54,77 @@ interface StudyMeetViewProps {
   onClearInitialRoom?: () => void;
   onSendMeetLinkInChat: (peerId: string, text: string) => Promise<void> | void;
   onNavigateToChatWithPeer?: (username: string) => void;
+}
+
+/**
+ * Lightweight video element wrapper that cleanly binds a MediaStream without flicker.
+ */
+function StreamVideo({
+  stream,
+  muted = false,
+  mirrored = false,
+  fit = 'cover',
+  className = '',
+}: {
+  stream: MediaStream | null;
+  muted?: boolean;
+  mirrored?: boolean;
+  fit?: 'cover' | 'contain';
+  className?: string;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+    if (stream) {
+      void el.play().catch(() => {
+        // Autoplay fallback handled by browser user gesture
+      });
+    }
+  }, [stream]);
+
+  return (
+    <video
+      ref={videoRef}
+      autoPlay
+      playsInline
+      muted={muted}
+      className={`w-full h-full ${fit === 'contain' ? 'object-contain' : 'object-cover'} ${
+        mirrored ? '-scale-x-100' : ''
+      } ${className}`}
+    />
+  );
+}
+
+/**
+ * Hidden audio element for remote participants whose camera is off so their voice plays cleanly.
+ */
+function RemoteAudio({ stream }: { stream: MediaStream | null }) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+    if (stream) {
+      void el.play().catch(() => {});
+    }
+  }, [stream]);
+
+  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
+}
+
+function createPeerSessionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `peer-${crypto.randomUUID().slice(0, 10)}`;
+  }
+  return `peer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 export function StudyMeetView({
@@ -126,23 +141,47 @@ export function StudyMeetView({
   const [createdCode, setCreatedCode] = useState<string | null>(null);
   const [joinInput, setJoinInput] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [lobbyNotice, setLobbyNotice] = useState<string | null>(null);
   const [recentMeetings, setRecentMeetings] = useState<RecentMeetingRecord[]>([]);
 
-  // Active meeting room state
+  // Active meeting room identity
   const [activeRoomCode, setActiveRoomCode] = useState<string | null>(() =>
     initialRoomCode ? normalizeMeetingCode(initialRoomCode) : null
   );
   const [activeTopic, setActiveTopic] = useState<string>(initialTopic);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isHost, setIsHost] = useState<boolean>(() => {
+    if (!initialRoomCode) return false;
+    const normalized = normalizeMeetingCode(initialRoomCode);
+    return normalized ? isRoomHostedByMe(normalized) : false;
+  });
 
-  // Jitsi External API vs direct iframe fallback state
-  const [jitsiMode, setJitsiMode] = useState<'loading' | 'api' | 'iframe'>('loading');
-  const [audioMuted, setAudioMuted] = useState(false);
-  const [videoMuted, setVideoMuted] = useState(false);
+  // Live room state & media state
+  const [selfPeerId] = useState<string>(() => createPeerSessionId());
+  const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'local'>(
+    'connecting'
+  );
+  const [participants, setParticipants] = useState<StudyMeetParticipant[]>([]);
+  const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
+  const [roomState, setRoomState] = useState<StudyMeetRoomState>({
+    hostPeerId: null,
+    hostUsername: null,
+    hostFullName: null,
+    allowAllCameras: false,
+    screenSharingPeerId: null,
+    screenSharingUsername: null,
+    updatedAt: 0,
+  });
+
+  // Local media controls
+  const [micOn, setMicOn] = useState(false);
+  const [camOn, setCamOn] = useState(false);
   const [screenSharing, setScreenSharing] = useState(false);
   const [handRaised, setHandRaised] = useState(false);
+  const [localCamStream, setLocalCamStream] = useState<MediaStream | null>(null);
+  const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
+  const [mediaNotice, setMediaNotice] = useState<string | null>(null);
   const [participantsOpen, setParticipantsOpen] = useState(false);
-  const [participantCount, setParticipantCount] = useState(1);
+  const [confirmEndAll, setConfirmEndAll] = useState(false);
 
   // Copy & Send-in-Chat UI state
   const [copiedTarget, setCopiedTarget] = useState<'lobby' | 'room' | null>(null);
@@ -151,9 +190,27 @@ export function StudyMeetView({
   const [sendingShare, setSendingShare] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
-  const roomCardRef = useRef<HTMLDivElement>(null);
-  const jitsiMountRef = useRef<HTMLDivElement>(null);
-  const jitsiApiRef = useRef<JitsiExternalAPIInstance | null>(null);
+  // Refs for instant, leak-free media & WebRTC cleanup
+  const controllerRef = useRef<StudyMeetRoomController | null>(null);
+  const audioTrackRef = useRef<MediaStreamTrack | null>(null);
+  const videoTrackRef = useRef<MediaStreamTrack | null>(null);
+  const screenStreamRef = useRef<MediaStream | null>(null);
+  const camOnRef = useRef(false);
+  const micOnRef = useRef(false);
+  const screenSharingRef = useRef(false);
+
+  // Keep refs in sync
+  useEffect(() => {
+    camOnRef.current = camOn;
+  }, [camOn]);
+
+  useEffect(() => {
+    micOnRef.current = micOn;
+  }, [micOn]);
+
+  useEffect(() => {
+    screenSharingRef.current = screenSharing;
+  }, [screenSharing]);
 
   // Keep a valid default peer selected for Send Link in Chat
   useEffect(() => {
@@ -162,24 +219,85 @@ export function StudyMeetView({
     }
   }, [peers, selectedSharePeerId]);
 
-  const recordRecentMeeting = useCallback((code: string, topic: string) => {
+  const stopAllLocalMedia = useCallback(() => {
+    if (audioTrackRef.current) {
+      try {
+        audioTrackRef.current.stop();
+      } catch {
+        // Ignore
+      }
+      audioTrackRef.current = null;
+    }
+    if (videoTrackRef.current) {
+      try {
+        videoTrackRef.current.stop();
+      } catch {
+        // Ignore
+      }
+      videoTrackRef.current = null;
+    }
+    if (screenStreamRef.current) {
+      screenStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // Ignore
+        }
+      });
+      screenStreamRef.current = null;
+    }
+    setLocalCamStream(null);
+    setLocalScreenStream(null);
+    setMicOn(false);
+    setCamOn(false);
+    setScreenSharing(false);
+  }, []);
+
+  const syncOutboundTracks = useCallback(() => {
+    const tracks: MediaStreamTrack[] = [];
+    if (audioTrackRef.current && audioTrackRef.current.readyState === 'live') {
+      tracks.push(audioTrackRef.current);
+    }
+
+    // Prioritize Host's active screen share track on WebRTC video channel when presenting
+    const screenVideoTrack = screenStreamRef.current?.getVideoTracks()[0];
+    if (screenVideoTrack && screenVideoTrack.readyState === 'live') {
+      tracks.push(screenVideoTrack);
+    } else if (videoTrackRef.current && videoTrackRef.current.readyState === 'live') {
+      tracks.push(videoTrackRef.current);
+    }
+
+    const outbound = tracks.length > 0 ? new MediaStream(tracks) : null;
+    void controllerRef.current?.setOutboundMediaStream(outbound);
+  }, []);
+
+  const recordRecentMeeting = useCallback((code: string, topic: string, wasHost: boolean) => {
     const label = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     setRecentMeetings((prev) => [
-      { code, topic: topic.trim() || 'Live Study Session', joinedAt: label },
+      { code, topic: topic.trim() || 'Live Study Session', joinedAt: label, wasHost },
       ...prev.filter((item) => item.code !== code).slice(0, 4),
     ]);
   }, []);
 
   const enterMeetingRoom = useCallback(
-    (code: string, topic = '') => {
+    (code: string, topic = '', forceHost?: boolean) => {
       const normalized = normalizeMeetingCode(code);
       if (!normalized) return;
+      const resolvedHost = typeof forceHost === 'boolean' ? forceHost : isRoomHostedByMe(normalized);
+      if (resolvedHost) {
+        markRoomHostedByMe(normalized);
+      }
       setJoinError(null);
+      setLobbyNotice(null);
+      setMediaNotice(null);
       setChatShareOpen(null);
       setShareFeedback(null);
-      setActiveRoomCode(normalized);
+      setConfirmEndAll(false);
+      setParticipantsOpen(false);
+      setIsHost(resolvedHost);
       setActiveTopic(topic.trim());
-      recordRecentMeeting(normalized, topic);
+      setActiveRoomCode(normalized);
+      recordRecentMeeting(normalized, topic, resolvedHost);
     },
     [recordRecentMeeting]
   );
@@ -194,206 +312,343 @@ export function StudyMeetView({
     onClearInitialRoom?.();
   }, [initialRoomCode, initialTopic, enterMeetingRoom, onClearInitialRoom]);
 
-  const handleLeaveCall = useCallback(() => {
-    if (jitsiApiRef.current) {
-      try {
-        jitsiApiRef.current.dispose();
-      } catch {
-        // Ignore dispose errors
+  const exitRoomCleanly = useCallback(
+    (notice?: string) => {
+      if (controllerRef.current) {
+        controllerRef.current.destroy();
+        controllerRef.current = null;
       }
-      jitsiApiRef.current = null;
-    }
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => {});
-    }
-    setIsFullscreen(false);
-    setActiveRoomCode(null);
-    setChatShareOpen(null);
-    setAudioMuted(false);
-    setVideoMuted(false);
-    setScreenSharing(false);
-    setHandRaised(false);
-    setParticipantsOpen(false);
-    setParticipantCount(1);
-  }, []);
+      stopAllLocalMedia();
+      setRemoteStreams({});
+      setParticipants([]);
+      setHandRaised(false);
+      setParticipantsOpen(false);
+      setConfirmEndAll(false);
+      setChatShareOpen(null);
+      setMediaNotice(null);
+      setActiveRoomCode(null);
+      if (notice) {
+        setLobbyNotice(notice);
+      }
+    },
+    [stopAllLocalMedia]
+  );
 
-  // Mount Jitsi Meet External API (with clean iframe fallback) whenever activeRoomCode changes
+  // Connect to Supabase Realtime + WebRTC room and initialize lightweight local media
   useEffect(() => {
     if (!activeRoomCode) return;
     let cancelled = false;
 
-    setJitsiMode('loading');
-    setAudioMuted(false);
-    setVideoMuted(false);
-    setScreenSharing(false);
-    setHandRaised(false);
-    setParticipantsOpen(false);
-    setParticipantCount(1);
+    const initialSelf: StudyMeetParticipant = {
+      peerId: selfPeerId,
+      userId: currentUser.id ?? selfPeerId,
+      fullName: currentUser.fullName || 'Student',
+      username: currentUser.username || '@student',
+      avatar: currentUser.avatar || '',
+      isHost,
+      micOn: false,
+      camOn: false,
+      screenSharing: false,
+      handRaised: false,
+      joinedAt: Date.now(),
+    };
 
-    const mountNode = jitsiMountRef.current;
-    if (mountNode) {
-      mountNode.innerHTML = '';
-    }
-
-    const roomName = buildJitsiRoomName(activeRoomCode);
-    const displayName = currentUser.username || currentUser.fullName || 'Student';
-
-    loadJitsiExternalApi()
-      .then((JitsiAPI) => {
-        if (cancelled || !jitsiMountRef.current) return;
-
-        const api = new JitsiAPI('meet.jit.si', {
-          roomName,
-          parentNode: jitsiMountRef.current,
-          width: '100%',
-          height: '100%',
-          userInfo: {
-            displayName,
-            email: currentUser.email || undefined,
-          },
-          configOverwrite: {
-            prejoinPageEnabled: false,
-            startWithAudioMuted: false,
-            startWithVideoMuted: false,
-            disableDeepLinking: true,
-            enableWelcomePage: false,
-            enableClosePage: false,
-            subject: activeTopic || `Study Meet · ${activeRoomCode}`,
-          },
-          interfaceConfigOverwrite: {
-            SHOW_JITSI_WATERMARK: false,
-            SHOW_WATERMARK_FOR_GUESTS: false,
-            MOBILE_APP_PROMO: false,
-            TOOLBAR_BUTTONS: [
-              'microphone',
-              'camera',
-              'desktop',
-              'participants-pane',
-              'raisehand',
-              'chat',
-              'tileview',
-              'fullscreen',
-              'settings',
-              'hangup',
-            ],
-          },
-        });
-
-        // Ensure iframe permits camera, mic, and screen sharing cleanly
-        const frame = api.getIFrame?.();
-        if (frame) {
-          frame.setAttribute(
-            'allow',
-            'camera; microphone; fullscreen; display-capture; autoplay; clipboard-write'
-          );
-          frame.setAttribute('allowfullscreen', 'true');
-          frame.style.border = '0';
-          frame.style.width = '100%';
-          frame.style.height = '100%';
-        }
-
-        jitsiApiRef.current = api;
-        setJitsiMode('api');
-
-        const syncParticipants = () => {
-          try {
-            const count = api.getNumberOfParticipants?.();
-            if (typeof count === 'number' && count >= 1) {
-              setParticipantCount(count);
-            }
-          } catch {
-            // Ignore participant count read error
+    const controller = new StudyMeetRoomController(activeRoomCode, initialSelf, {
+      onParticipantsChange: (next) => {
+        if (!cancelled) setParticipants(next);
+      },
+      onRemoteStreamChange: (peerId, stream) => {
+        if (cancelled) return;
+        setRemoteStreams((prev) => {
+          if (!stream) {
+            if (!(peerId in prev)) return prev;
+            const copy = { ...prev };
+            delete copy[peerId];
+            return copy;
           }
-        };
-
-        api.addListener('videoConferenceJoined', () => {
-          syncParticipants();
+          return { ...prev, [peerId]: stream };
         });
-        api.addListener('participantJoined', () => {
-          syncParticipants();
-        });
-        api.addListener('participantLeft', () => {
-          syncParticipants();
-        });
-        api.addListener('audioMuteStatusChanged', (evt: unknown) => {
-          const payload = evt as { muted?: boolean } | undefined;
-          if (typeof payload?.muted === 'boolean') setAudioMuted(payload.muted);
-        });
-        api.addListener('videoMuteStatusChanged', (evt: unknown) => {
-          const payload = evt as { muted?: boolean } | undefined;
-          if (typeof payload?.muted === 'boolean') setVideoMuted(payload.muted);
-        });
-        api.addListener('screenSharingStatusChanged', (evt: unknown) => {
-          const payload = evt as { on?: boolean } | undefined;
-          if (typeof payload?.on === 'boolean') setScreenSharing(payload.on);
-        });
-        api.addListener('raiseHandUpdated', (evt: unknown) => {
-          const payload = evt as { handRaised?: number | boolean } | undefined;
-          if (payload && 'handRaised' in payload) {
-            setHandRaised(Boolean(payload.handRaised));
-          }
-        });
-        api.addListener('participantsPaneToggled', (evt: unknown) => {
-          const payload = evt as { open?: boolean } | undefined;
-          if (typeof payload?.open === 'boolean') setParticipantsOpen(payload.open);
-        });
-        api.addListener('readyToClose', () => {
-          if (!cancelled) handleLeaveCall();
-        });
-        api.addListener('videoConferenceLeft', () => {
-          if (!cancelled) handleLeaveCall();
-        });
-      })
-      .catch(() => {
+      },
+      onRoomStateChange: (nextState) => {
+        if (!cancelled) setRoomState(nextState);
+      },
+      onMeetingEndedByHost: (hostUsername) => {
         if (!cancelled) {
-          setJitsiMode('iframe');
+          exitRoomCleanly(`Meeting ended by Host (${hostUsername}).`);
         }
-      });
+      },
+      onConnectionStatusChange: (status) => {
+        if (!cancelled) setConnectionStatus(status);
+      },
+    });
+
+    controllerRef.current = controller;
+    controller.start();
+
+    // Non-blocking initial media setup:
+    // - Host requests mic + camera cleanly (gracefully falls back to audio-only or muted)
+    // - Non-host starts with mic only because allowAllCameras defaults to OFF
+    const initLocalMedia = async () => {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        if (!cancelled) {
+          setMediaNotice('Browser camera/microphone API is unavailable in this environment.');
+        }
+        return;
+      }
+
+      if (isHost) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: { width: { ideal: 960 }, height: { ideal: 540 }, facingMode: 'user' },
+          });
+          if (cancelled) {
+            stream.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          const aTrack = stream.getAudioTracks()[0] ?? null;
+          const vTrack = stream.getVideoTracks()[0] ?? null;
+          audioTrackRef.current = aTrack;
+          videoTrackRef.current = vTrack;
+          if (vTrack) {
+            setLocalCamStream(new MediaStream([vTrack]));
+          }
+          setMicOn(Boolean(aTrack));
+          setCamOn(Boolean(vTrack));
+          controller.updateLocalParticipant({
+            micOn: Boolean(aTrack),
+            camOn: Boolean(vTrack),
+          });
+          syncOutboundTracks();
+          return;
+        } catch {
+          // Fall through to audio-only attempt
+        }
+      }
+
+      try {
+        const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        if (cancelled) {
+          audioStream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        const aTrack = audioStream.getAudioTracks()[0] ?? null;
+        audioTrackRef.current = aTrack;
+        setMicOn(Boolean(aTrack));
+        controller.updateLocalParticipant({ micOn: Boolean(aTrack), camOn: false });
+        syncOutboundTracks();
+      } catch {
+        if (!cancelled) {
+          setMediaNotice('Microphone is muted. Tap Mic anytime to grant permission and speak.');
+        }
+      }
+    };
+
+    void initLocalMedia();
 
     return () => {
       cancelled = true;
-      if (jitsiApiRef.current) {
-        try {
-          jitsiApiRef.current.dispose();
-        } catch {
-          // Ignore dispose errors
-        }
-        jitsiApiRef.current = null;
+      controller.destroy();
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
       }
+      stopAllLocalMedia();
+      setRemoteStreams({});
     };
-  }, [activeRoomCode, activeTopic, currentUser.email, currentUser.fullName, currentUser.username, handleLeaveCall]);
+  }, [
+    activeRoomCode,
+    currentUser.avatar,
+    currentUser.fullName,
+    currentUser.id,
+    currentUser.username,
+    exitRoomCleanly,
+    isHost,
+    selfPeerId,
+    stopAllLocalMedia,
+    syncOutboundTracks,
+  ]);
 
-  // Sync browser Fullscreen state changes (e.g. user presses Esc)
+  // Enforce Host camera permission on non-host participants immediately when allowAllCameras becomes OFF
   useEffect(() => {
-    const onFsChange = () => {
-      if (!document.fullscreenElement) {
-        setIsFullscreen(false);
-      }
-    };
-    document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
-
-  const toggleFullscreen = async () => {
-    if (!isFullscreen) {
-      setIsFullscreen(true);
-      try {
-        if (roomCardRef.current?.requestFullscreen) {
-          await roomCardRef.current.requestFullscreen();
-        }
-      } catch {
-        // Fallback to fixed viewport full-screen overlay cleanly
-      }
-    } else {
-      setIsFullscreen(false);
-      if (document.fullscreenElement) {
+    if (!activeRoomCode || isHost) return;
+    if (!roomState.allowAllCameras && (camOnRef.current || videoTrackRef.current)) {
+      if (videoTrackRef.current) {
         try {
-          await document.exitFullscreen();
+          videoTrackRef.current.stop();
         } catch {
           // Ignore
         }
+        videoTrackRef.current = null;
       }
+      setLocalCamStream(null);
+      setCamOn(false);
+      controllerRef.current?.updateLocalParticipant({ camOn: false });
+      syncOutboundTracks();
     }
+  }, [activeRoomCode, isHost, roomState.allowAllCameras, syncOutboundTracks]);
+
+  const handleToggleMic = async () => {
+    setMediaNotice(null);
+    if (audioTrackRef.current && audioTrackRef.current.readyState === 'live') {
+      const next = !micOn;
+      audioTrackRef.current.enabled = next;
+      setMicOn(next);
+      controllerRef.current?.updateLocalParticipant({ micOn: next });
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMediaNotice('Microphone access is not available in this browser.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const aTrack = stream.getAudioTracks()[0] ?? null;
+      if (!aTrack) return;
+      audioTrackRef.current = aTrack;
+      setMicOn(true);
+      controllerRef.current?.updateLocalParticipant({ micOn: true });
+      syncOutboundTracks();
+    } catch {
+      setMediaNotice('Allow microphone access in your browser to unmute.');
+    }
+  };
+
+  const handleToggleCamera = async () => {
+    if (!isHost && !roomState.allowAllCameras) {
+      setMediaNotice('Waiting for Host to allow cameras.');
+      return;
+    }
+    setMediaNotice(null);
+
+    if (camOn) {
+      if (videoTrackRef.current) {
+        try {
+          videoTrackRef.current.stop();
+        } catch {
+          // Ignore
+        }
+        videoTrackRef.current = null;
+      }
+      setLocalCamStream(null);
+      setCamOn(false);
+      controllerRef.current?.updateLocalParticipant({ camOn: false });
+      syncOutboundTracks();
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMediaNotice('Camera access is not available in this browser.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 960 }, height: { ideal: 540 }, facingMode: 'user' },
+      });
+      const vTrack = stream.getVideoTracks()[0] ?? null;
+      if (!vTrack) return;
+      videoTrackRef.current = vTrack;
+      setLocalCamStream(new MediaStream([vTrack]));
+      setCamOn(true);
+      controllerRef.current?.updateLocalParticipant({ camOn: true });
+      syncOutboundTracks();
+    } catch {
+      setMediaNotice('Allow camera permission in your browser to turn on video.');
+    }
+  };
+
+  const stopScreenShare = useCallback(() => {
+    if (screenStreamRef.current) {
+      screenStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // Ignore
+        }
+      });
+      screenStreamRef.current = null;
+    }
+    setLocalScreenStream(null);
+    setScreenSharing(false);
+    controllerRef.current?.updateLocalParticipant({ screenSharing: false });
+    if (isHost) {
+      controllerRef.current?.updateRoomStateAsHost({
+        screenSharingPeerId: null,
+        screenSharingUsername: null,
+      });
+    }
+    syncOutboundTracks();
+  }, [isHost, syncOutboundTracks]);
+
+  const handleToggleScreenShare = async () => {
+    if (!isHost) {
+      setMediaNotice('Only the Meeting Host can share their screen.');
+      return;
+    }
+    setMediaNotice(null);
+
+    if (screenSharingRef.current) {
+      stopScreenShare();
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setMediaNotice('Screen sharing is not supported on this device/browser.');
+      return;
+    }
+
+    try {
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 24 } },
+        audio: false,
+      });
+      const displayTrack = displayStream.getVideoTracks()[0];
+      if (!displayTrack) {
+        displayStream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      displayTrack.onended = () => {
+        stopScreenShare();
+      };
+
+      screenStreamRef.current = displayStream;
+      setLocalScreenStream(displayStream);
+      setScreenSharing(true);
+      controllerRef.current?.updateLocalParticipant({ screenSharing: true });
+      controllerRef.current?.updateRoomStateAsHost({
+        screenSharingPeerId: selfPeerId,
+        screenSharingUsername: currentUser.username,
+      });
+      syncOutboundTracks();
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        return;
+      }
+      setMediaNotice('Could not start screen sharing. Please try again.');
+    }
+  };
+
+  const handleToggleAllowAllCameras = () => {
+    if (!isHost) return;
+    const next = !roomState.allowAllCameras;
+    // Instant local update + real-time broadcast to all participants
+    setRoomState((prev) => ({ ...prev, allowAllCameras: next, updatedAt: Date.now() }));
+    controllerRef.current?.updateRoomStateAsHost({ allowAllCameras: next });
+  };
+
+  const handleToggleRaiseHand = () => {
+    const next = !handRaised;
+    setHandRaised(next);
+    controllerRef.current?.updateLocalParticipant({ handRaised: next });
+  };
+
+  const handleConfirmEndForAll = () => {
+    if (!isHost) return;
+    controllerRef.current?.endMeetingForAll();
+    exitRoomCleanly('You ended the meeting for all participants.');
   };
 
   const handleCopyInviteLink = async (code: string, target: 'lobby' | 'room') => {
@@ -416,7 +671,7 @@ export function StudyMeetView({
     setCopiedTarget(target);
     window.setTimeout(() => {
       setCopiedTarget((prev) => (prev === target ? null : prev));
-    }, 2400);
+    }, 2200);
   };
 
   const handleSendInviteToSelectedPeer = async (code: string, topic?: string) => {
@@ -431,7 +686,7 @@ export function StudyMeetView({
       const inviteMessage = buildMeetingChatInviteText(code, currentUser.username, topic);
       await onSendMeetLinkInChat(peer.id, inviteMessage);
       setShareFeedback(`Invite link sent to ${peer.fullName} (${peer.username})`);
-      window.setTimeout(() => setShareFeedback(null), 4000);
+      window.setTimeout(() => setShareFeedback(null), 3500);
     } catch {
       setShareFeedback('Could not send invite link right now. Please try again.');
     } finally {
@@ -443,6 +698,7 @@ export function StudyMeetView({
     const code = generateMeetingCode();
     setCreatedCode(code);
     setShareFeedback(null);
+    setLobbyNotice(null);
     setChatShareOpen(null);
   };
 
@@ -454,149 +710,129 @@ export function StudyMeetView({
       return;
     }
     setJoinInput('');
-    enterMeetingRoom(normalized);
+    enterMeetingRoom(normalized, '', isRoomHostedByMe(normalized));
   };
 
-  const executeJitsiCommand = (command: string, ...args: unknown[]) => {
-    try {
-      jitsiApiRef.current?.executeCommand(command, ...args);
-    } catch {
-      // Ignore command errors
+  // Identify active screen share stream (either local Host screen or remote Host screen)
+  const activeScreenShare = useMemo(() => {
+    if (screenSharing && localScreenStream) {
+      return {
+        stream: localScreenStream,
+        presenterUsername: currentUser.username,
+        isLocal: true,
+      };
     }
-  };
-
-  const activeShareUrl = useMemo(
-    () => (activeRoomCode ? buildMeetingShareUrl(activeRoomCode) : ''),
-    [activeRoomCode]
-  );
-
-  const activeDirectIframeUrl = useMemo(
-    () =>
-      activeRoomCode
-        ? buildDirectJitsiIframeUrl(
-            activeRoomCode,
-            currentUser.username || currentUser.fullName || 'Student'
-          )
-        : '',
-    [activeRoomCode, currentUser.fullName, currentUser.username]
-  );
+    if (roomState.screenSharingPeerId && roomState.screenSharingPeerId !== selfPeerId) {
+      const stream = remoteStreams[roomState.screenSharingPeerId] ?? null;
+      return {
+        stream,
+        presenterUsername: roomState.screenSharingUsername || roomState.hostUsername || 'Host',
+        isLocal: false,
+      };
+    }
+    return null;
+  }, [
+    currentUser.username,
+    localScreenStream,
+    remoteStreams,
+    roomState.hostUsername,
+    roomState.screenSharingPeerId,
+    roomState.screenSharingUsername,
+    screenSharing,
+    selfPeerId,
+  ]);
 
   // ============================================================================
-  // ACTIVE MULTI-PARTICIPANT STUDY MEET ROOM
+  // ACTIVE POPUP-FREE MULTI-PARTICIPANT STUDY MEET ROOM
   // ============================================================================
   if (activeRoomCode) {
+    const cameraLockedForParticipant = !isHost && !roomState.allowAllCameras;
+    const hostIsSharingRemote = Boolean(
+      !isHost && roomState.screenSharingPeerId && roomState.screenSharingPeerId !== selfPeerId
+    );
+    const tileGridCols =
+      participants.length <= 1
+        ? 'grid-cols-1 max-w-2xl mx-auto w-full'
+        : participants.length === 2
+          ? 'grid-cols-1 sm:grid-cols-2'
+          : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
+
     return (
-      <div className="space-y-4">
-        {!isFullscreen && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#1E1B24] tracking-tight">
-                Study Meet · Live Room
-              </h1>
-              <p className="text-sm text-[#787086] mt-0.5">
-                Multi-student video classroom & group study session joined as{' '}
-                <span className="font-mono font-medium text-[#8C1D7D]">{currentUser.username}</span>
-              </p>
-            </div>
-          </div>
-        )}
-
-        <div
-          ref={roomCardRef}
-          className={
-            isFullscreen
-              ? 'fixed inset-0 z-50 bg-[#14111A] flex flex-col'
-              : 'bg-white border border-[#E9D8EE] rounded-2xl shadow-sm shadow-[#8C1D7D]/[0.05] overflow-hidden flex flex-col'
-          }
-        >
-          {/* Card Top Bar with Floating Copy Meeting Link Badge & Send in Chat */}
-          <div
-            className={`px-4 sm:px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 ${
-              isFullscreen
-                ? 'bg-[#1B1724] border-white/10 text-white'
-                : 'bg-white border-[#E9D8EE] text-[#1E1B24]'
-            }`}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[#8C1D7D] text-white flex items-center justify-center shrink-0 shadow-xs">
-                <Video className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2
-                    className={`text-sm font-semibold truncate ${
-                      isFullscreen ? 'text-white' : 'text-[#1E1B24]'
-                    }`}
-                  >
-                    {activeTopic || 'Study Meet Live Session'}
-                  </h2>
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    {activeRoomCode}
-                  </span>
-                </div>
-                <p
-                  className={`text-xs truncate ${
-                    isFullscreen ? 'text-white/70' : 'text-[#787086]'
+      <div className="space-y-3 sm:space-y-4 min-w-0">
+        {/* Main Room Card */}
+        <div className="bg-white border border-[#E9D8EE] rounded-2xl shadow-sm shadow-[#8C1D7D]/[0.05] overflow-hidden flex flex-col min-w-0">
+          {/* Compact Single-Row Top Meeting Bar (No Overlapping Floating Bars) */}
+          <div className="px-3 sm:px-4 py-2.5 border-b border-[#E9D8EE] bg-white flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-[#F4EEF8] border border-[#E9D8EE] text-[#8C1D7D] shrink-0">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    connectionStatus === 'connected'
+                      ? 'bg-emerald-500 animate-pulse'
+                      : 'bg-amber-500'
                   }`}
-                >
-                  Display Name: <span className="font-mono">{currentUser.username}</span>
-                  {jitsiMode === 'api' && (
-                    <span className="ml-2">
-                      · {participantCount}{' '}
-                      {participantCount === 1 ? 'participant' : 'participants'}
-                    </span>
-                  )}
-                </p>
-              </div>
+                />
+                {activeRoomCode}
+              </span>
+
+              {isHost && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#8C1D7D]/10 text-[#8C1D7D] border border-[#8C1D7D]/20 shrink-0">
+                  <Crown className="w-3 h-3" />
+                  <span>Host</span>
+                </span>
+              )}
+
+              {activeTopic && (
+                <span className="hidden md:inline text-xs font-medium text-[#524B5E] truncate">
+                  · {activeTopic}
+                </span>
+              )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {/* Floating Copy Meeting Link Badge */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {/* Compact Copy Link */}
               <button
                 type="button"
                 onClick={() => void handleCopyInviteLink(activeRoomCode, 'room')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all whitespace-nowrap ${
+                title="Copy meeting link"
+                aria-label="Copy meeting link"
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
                   copiedTarget === 'room'
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                    : isFullscreen
-                      ? 'bg-white/10 border-white/15 text-white hover:bg-white/20'
-                      : 'bg-[#F4EEF8] border-[#E9D8EE] text-[#8C1D7D] hover:bg-[#ECE0F4]'
+                    : 'bg-[#F4EEF8] border-[#E9D8EE] text-[#8C1D7D] hover:bg-[#ECE0F4]'
                 }`}
               >
                 {copiedTarget === 'room' ? (
                   <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Link Copied</span>
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Copied</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copy Meeting Link</span>
+                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Copy Link</span>
                   </>
                 )}
               </button>
 
-              {/* Send Link in Chat Toggle */}
+              {/* Compact Send in Chat */}
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setChatShareOpen((prev) => (prev === 'room' ? null : 'room'))}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
-                    isFullscreen
-                      ? 'bg-white/10 border-white/15 text-white hover:bg-white/20'
-                      : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC]'
-                  }`}
+                  title="Send meeting link in chat"
+                  aria-label="Send meeting link in chat"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium bg-white border border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
                 >
-                  <MessageSquareShare className="w-3.5 h-3.5 text-[#8C1D7D]" />
-                  <span>Send in Chat</span>
+                  <MessageSquareShare className="w-3.5 h-3.5 text-[#8C1D7D] shrink-0" />
+                  <span className="hidden sm:inline">Send in Chat</span>
                 </button>
 
                 {chatShareOpen === 'room' && (
-                  <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white text-[#1E1B24] border border-[#E9D8EE] rounded-2xl shadow-xl p-4 z-40 space-y-3">
+                  <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] bg-white text-[#1E1B24] border border-[#E9D8EE] rounded-2xl shadow-xl p-3.5 z-40 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-semibold text-[#1E1B24]">
-                        Invite Classmate via @username Chat
+                        Send Invite in @username Chat
                       </p>
                       <button
                         type="button"
@@ -610,12 +846,11 @@ export function StudyMeetView({
 
                     {peers.length === 0 ? (
                       <p className="text-xs text-[#787086]">
-                        No classmates added yet. Add a peer by @username in Student Chat, or copy
-                        the meeting link above.
+                        Add a classmate by @username in Student Chat first, or use Copy Link above.
                       </p>
                     ) : (
                       <>
-                        <div className="max-h-40 overflow-y-auto space-y-1">
+                        <div className="max-h-36 overflow-y-auto space-y-1">
                           {peers.map((peer) => {
                             const selected = peer.id === selectedSharePeerId;
                             return (
@@ -623,7 +858,7 @@ export function StudyMeetView({
                                 key={peer.id}
                                 type="button"
                                 onClick={() => setSelectedSharePeerId(peer.id)}
-                                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition-colors ${
+                                className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-left transition-colors ${
                                   selected
                                     ? 'bg-[#F4EEF8] ring-1 ring-[#E9D8EE]'
                                     : 'hover:bg-[#FAF7FC]'
@@ -669,206 +904,451 @@ export function StudyMeetView({
                 )}
               </div>
 
-              {/* Full-Screen Toggle */}
+              {/* Compact Leave Button */}
               <button
                 type="button"
-                onClick={() => void toggleFullscreen()}
-                aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
-                title={isFullscreen ? 'Exit full screen' : 'Full screen'}
-                className={`p-2 rounded-xl border transition-colors ${
-                  isFullscreen
-                    ? 'bg-white/10 border-white/15 text-white hover:bg-white/20'
-                    : 'bg-white border-[#E9D8EE] text-[#524B5E] hover:text-[#8C1D7D] hover:bg-[#FAF7FC]'
-                }`}
+                onClick={() => exitRoomCleanly()}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-medium transition-colors whitespace-nowrap"
               >
-                {isFullscreen ? (
-                  <Minimize2 className="w-4 h-4" />
-                ) : (
-                  <Maximize2 className="w-4 h-4" />
-                )}
-              </button>
-
-              {/* Leave Call Button */}
-              <button
-                type="button"
-                onClick={handleLeaveCall}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-medium transition-colors whitespace-nowrap"
-              >
-                <PhoneOff className="w-3.5 h-3.5" />
-                <span>Leave Call</span>
+                <PhoneOff className="w-3.5 h-3.5 shrink-0" />
+                <span>Leave</span>
               </button>
             </div>
           </div>
 
-          {/* Embedded Multi-Participant Jitsi Meet Container */}
-          <div
-            className={`relative w-full bg-[#14111A] ${
-              isFullscreen ? 'flex-1 min-h-0' : 'h-[62vh] min-h-[460px] lg:h-[68vh] lg:min-h-[540px]'
-            }`}
-          >
-            {/* Floating Copy Invite Link Pill Overlay inside top of video stage */}
-            <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[92%]">
-              <button
-                type="button"
-                onClick={() => void handleCopyInviteLink(activeRoomCode, 'room')}
-                className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1B1724]/85 hover:bg-[#1B1724] text-white border border-white/15 backdrop-blur-md shadow-lg text-xs transition-colors"
-              >
-                <Link2 className="w-3.5 h-3.5 text-[#E5A7DC] shrink-0" />
-                <span className="font-mono font-medium truncate max-w-[160px] sm:max-w-[260px]">
-                  {activeRoomCode}
-                </span>
-                <span className="text-white/40">|</span>
-                <span className="font-medium text-[#F4D3EF] inline-flex items-center gap-1 shrink-0">
-                  {copiedTarget === 'room' ? (
-                    <>
-                      <Check className="w-3 h-3 text-emerald-400" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3" />
-                      Copy Link
-                    </>
-                  )}
-                </span>
-              </button>
+          {/* Inline End Meeting for All Confirmation (Host Only) */}
+          {isHost && confirmEndAll && (
+            <div className="px-3 sm:px-4 py-2 bg-red-50 border-b border-red-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-red-800">
+                End this Study Meet room for all participants?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmEndAll(false)}
+                  className="px-2.5 py-1 rounded-lg bg-white border border-red-200 text-[#524B5E] hover:bg-red-100/50 font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmEndForAll}
+                  className="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-medium"
+                >
+                  End for All
+                </button>
+              </div>
             </div>
+          )}
 
-            {jitsiMode === 'loading' && (
-              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#14111A] text-white px-4 text-center">
-                <Loader2 className="w-7 h-7 animate-spin text-[#D48EC9]" />
-                <div>
-                  <p className="text-sm font-medium">Connecting to Study Meet Room...</p>
-                  <p className="text-xs text-white/60 mt-1 font-mono">
-                    {buildJitsiRoomName(activeRoomCode)}
-                  </p>
+          {/* Contextual Room Status Strip (Camera Lock / Host Screen Share / Media Info) */}
+          {(cameraLockedForParticipant || hostIsSharingRemote || mediaNotice) && (
+            <div className="px-3 sm:px-4 py-1.5 bg-[#FAF7FC] border-b border-[#F1E6F5] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                {hostIsSharingRemote && (
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#8C1D7D] text-white font-medium">
+                    <MonitorUp className="w-3 h-3 shrink-0" />
+                    <span>
+                      Host ({roomState.screenSharingUsername || 'Host'}) is sharing screen
+                    </span>
+                  </span>
+                )}
+                {cameraLockedForParticipant && (
+                  <span className="inline-flex items-center gap-1.5 text-[#524B5E]">
+                    <Lock className="w-3.5 h-3.5 text-[#8C1D7D] shrink-0" />
+                    <span>Waiting for Host to allow cameras</span>
+                  </span>
+                )}
+                {mediaNotice && (
+                  <span className="inline-flex items-center gap-1.5 text-amber-800">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{mediaNotice}</span>
+                  </span>
+                )}
+              </div>
+
+              {mediaNotice && (
+                <button
+                  type="button"
+                  aria-label="Dismiss notice"
+                  onClick={() => setMediaNotice(null)}
+                  className="p-0.5 text-[#787086] hover:text-[#1E1B24]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Responsive Video & Screen-Share Stage */}
+          <div className="min-h-[55dvh] flex-1 bg-[#14111A] p-3 sm:p-4 flex flex-col gap-3 overflow-y-auto">
+            {/* Prominent Host Screen Share Stage */}
+            {activeScreenShare && (
+              <div className="w-full rounded-2xl overflow-hidden bg-[#0C0A10] border border-[#8C1D7D]/50 flex flex-col">
+                <div className="px-3 py-1.5 bg-[#1E1929] border-b border-white/10 flex items-center justify-between gap-2 text-xs text-white">
+                  <span className="inline-flex items-center gap-1.5 font-medium truncate">
+                    <MonitorUp className="w-3.5 h-3.5 text-[#E5A7DC] shrink-0" />
+                    <span className="truncate">
+                      {activeScreenShare.isLocal
+                        ? 'You (Host) are sharing your screen'
+                        : `Host (${activeScreenShare.presenterUsername}) is sharing screen`}
+                    </span>
+                  </span>
+                  {activeScreenShare.isLocal && (
+                    <button
+                      type="button"
+                      onClick={stopScreenShare}
+                      className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-medium shrink-0"
+                    >
+                      Stop Sharing
+                    </button>
+                  )}
+                </div>
+                <div className="w-full aspect-video max-h-[45dvh] bg-black flex items-center justify-center">
+                  {activeScreenShare.stream ? (
+                    <StreamVideo
+                      stream={activeScreenShare.stream}
+                      muted
+                      fit="contain"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center gap-2 text-white/70 text-xs">
+                      <Loader2 className="w-5 h-5 animate-spin text-[#E5A7DC]" />
+                      <span>Connecting to Host screen share...</span>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* Jitsi External API Mount Target */}
-            <div
-              ref={jitsiMountRef}
-              className={`w-full h-full ${jitsiMode === 'iframe' ? 'hidden' : 'block'}`}
-            />
+            {/* Participant Tiles Grid (grid-cols-1 on mobile, sm:grid-cols-2 on larger) */}
+            <div className={`grid ${tileGridCols} gap-3 flex-1 content-center`}>
+              {participants.map((participant) => {
+                const isLocal = participant.peerId === selfPeerId;
+                const remoteStream = isLocal ? null : (remoteStreams[participant.peerId] ?? null);
+                const tileVideoStream = isLocal ? localCamStream : remoteStream;
+                const showLiveVideo = Boolean(
+                  participant.camOn &&
+                    tileVideoStream &&
+                    tileVideoStream.getVideoTracks().some((t) => t.readyState === 'live') &&
+                    // Avoid showing the host's screen twice if remoteStream currently carries the screen track
+                    !(
+                      !isLocal &&
+                      roomState.screenSharingPeerId === participant.peerId
+                    )
+                );
+                const participantCamLocked = !participant.isHost && !roomState.allowAllCameras;
 
-            {/* Direct Iframe Fallback if External API script cannot load */}
-            {jitsiMode === 'iframe' && (
-              <iframe
-                title={`Study Meet Room ${activeRoomCode}`}
-                src={activeDirectIframeUrl}
-                allow="camera; microphone; fullscreen; display-capture; autoplay; clipboard-write"
-                allowFullScreen
-                className="w-full h-full border-0"
-              />
+                return (
+                  <div
+                    key={participant.peerId}
+                    className={`relative aspect-video min-h-[190px] sm:min-h-[220px] rounded-2xl overflow-hidden bg-[#1E1929] border transition-colors ${
+                      participant.handRaised
+                        ? 'border-amber-400/80 ring-1 ring-amber-400/40'
+                        : participant.isHost
+                          ? 'border-[#8C1D7D]/50'
+                          : 'border-white/10'
+                    }`}
+                  >
+                    {/* Ensure remote audio always plays even when camera is off */}
+                    {!isLocal && remoteStream && !showLiveVideo && (
+                      <RemoteAudio stream={remoteStream} />
+                    )}
+
+                    {showLiveVideo ? (
+                      <StreamVideo
+                        stream={tileVideoStream}
+                        muted={isLocal}
+                        mirrored={isLocal}
+                        fit="cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 px-4 text-center">
+                        <div className="ring-2 ring-[#8C1D7D]/45 rounded-full p-0.5">
+                          <Avatar
+                            src={participant.avatar}
+                            name={participant.fullName}
+                            size="lg"
+                          />
+                        </div>
+                        <div className="min-w-0 max-w-full">
+                          <p className="text-sm font-semibold text-white truncate">
+                            {participant.fullName}
+                            {isLocal ? ' (You)' : ''}
+                          </p>
+                          <p className="text-xs font-mono text-[#E5A7DC] truncate">
+                            {participant.username}
+                          </p>
+                        </div>
+                        {participantCamLocked ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-[11px] text-white/75">
+                            <Lock className="w-3 h-3 text-[#E5A7DC]" />
+                            Camera locked by Host
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-white/55">Camera off</span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Top-right Hand Raised Indicator */}
+                    {participant.handRaised && (
+                      <div className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400 text-[#1E1B24] text-[11px] font-semibold shadow-sm">
+                        <Hand className="w-3 h-3" />
+                        <span>Hand</span>
+                      </div>
+                    )}
+
+                    {/* Bottom-left Identity & Mic Overlay */}
+                    <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#14111A]/80 backdrop-blur-xs text-white text-xs max-w-[82%] min-w-0">
+                        {participant.isHost && (
+                          <Crown className="w-3 h-3 text-amber-300 shrink-0" />
+                        )}
+                        <span className="truncate font-medium">
+                          {participant.username}
+                          {isLocal ? ' (You)' : ''}
+                        </span>
+                      </div>
+                      <span
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                          participant.micOn
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-red-500/25 text-red-200'
+                        }`}
+                      >
+                        {participant.micOn ? (
+                          <Mic className="w-3.5 h-3.5" />
+                        ) : (
+                          <MicOff className="w-3.5 h-3.5" />
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Compact Collapsible Participants Drawer inside Stage */}
+            {participantsOpen && (
+              <div className="rounded-xl bg-[#1E1929] border border-white/10 p-3 text-white space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold">
+                    Participants ({participants.length})
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setParticipantsOpen(false)}
+                    className="p-1 text-white/60 hover:text-white rounded-md"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {participants.map((p) => (
+                    <div
+                      key={p.peerId}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/5 text-xs"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Avatar src={p.avatar} name={p.fullName} size="sm" />
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">
+                            {p.fullName}
+                            {p.peerId === selfPeerId ? ' (You)' : ''}
+                          </p>
+                          <p className="text-[11px] font-mono text-[#E5A7DC] truncate">
+                            {p.username}
+                            {p.isHost ? ' · Host' : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 text-white/70">
+                        {p.micOn ? (
+                          <Mic className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <MicOff className="w-3.5 h-3.5 text-red-400" />
+                        )}
+                        {p.camOn ? (
+                          <Video className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <VideoOff className="w-3.5 h-3.5 text-white/40" />
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
 
-          {/* Synchronized Quick Control Bar (External API Controls + Share URL Strip) */}
-          <div
-            className={`px-4 py-3 border-t flex flex-wrap items-center justify-between gap-3 ${
-              isFullscreen
-                ? 'bg-[#1B1724] border-white/10 text-white'
-                : 'bg-[#FAF7FC] border-[#E9D8EE] text-[#1E1B24]'
-            }`}
-          >
-            <div className="flex items-center gap-2 min-w-0 text-xs">
-              <span
-                className={`hidden md:inline font-mono truncate max-w-[260px] ${
-                  isFullscreen ? 'text-white/65' : 'text-[#787086]'
+          {/* Clean Bottom Controls Bar (Responsive & Uncluttered) */}
+          <div className="shrink-0 px-2.5 sm:px-4 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:pb-2.5 border-t border-[#E9D8EE] bg-white flex flex-wrap items-center justify-center sm:justify-between gap-2">
+            {/* Primary Media & Host Permission Controls */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+              {/* Mic Toggle */}
+              <button
+                type="button"
+                onClick={() => void handleToggleMic()}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                  micOn
+                    ? 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
+                    : 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100/70'
                 }`}
-                title={activeShareUrl}
               >
-                {activeShareUrl}
-              </span>
-            </div>
+                {micOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                <span>{micOn ? 'Mic' : 'Muted'}</span>
+              </button>
 
-            {jitsiMode === 'api' ? (
-              <div className="flex flex-wrap items-center gap-2">
+              {/* Camera Toggle (Locked for Non-Hosts until Host Enables Allow All Cameras) */}
+              <button
+                type="button"
+                onClick={() => void handleToggleCamera()}
+                disabled={cameraLockedForParticipant}
+                title={
+                  cameraLockedForParticipant
+                    ? 'Waiting for Host to allow cameras'
+                    : camOn
+                      ? 'Turn off camera'
+                      : 'Turn on camera'
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                  cameraLockedForParticipant
+                    ? 'bg-[#FAF7FC] border-[#E9D8EE] text-[#8E849D] cursor-not-allowed opacity-80'
+                    : camOn
+                      ? 'bg-[#F4EEF8] border-[#8C1D7D]/50 text-[#8C1D7D]'
+                      : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
+                }`}
+              >
+                {cameraLockedForParticipant ? (
+                  <>
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Cam Locked</span>
+                  </>
+                ) : camOn ? (
+                  <>
+                    <Video className="w-4 h-4" />
+                    <span>Camera On</span>
+                  </>
+                ) : (
+                  <>
+                    <VideoOff className="w-4 h-4" />
+                    <span>Camera</span>
+                  </>
+                )}
+              </button>
+
+              {/* Screen Share (Active for Host ONLY; Locked for Participants) */}
+              {isHost ? (
                 <button
                   type="button"
-                  onClick={() => executeJitsiCommand('toggleAudio')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
-                    audioMuted
-                      ? 'bg-red-50 border-red-200 text-red-700'
-                      : isFullscreen
-                        ? 'bg-white/10 border-white/15 text-white hover:bg-white/20'
-                        : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
-                  }`}
-                >
-                  {audioMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                  <span>{audioMuted ? 'Unmute' : 'Mute'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => executeJitsiCommand('toggleVideo')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
-                    videoMuted
-                      ? 'bg-red-50 border-red-200 text-red-700'
-                      : isFullscreen
-                        ? 'bg-white/10 border-white/15 text-white hover:bg-white/20'
-                        : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
-                  }`}
-                >
-                  {videoMuted ? (
-                    <VideoOff className="w-3.5 h-3.5" />
-                  ) : (
-                    <Video className="w-3.5 h-3.5" />
-                  )}
-                  <span>{videoMuted ? 'Start Video' : 'Camera'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => executeJitsiCommand('toggleShareScreen')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
+                  onClick={() => void handleToggleScreenShare()}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
                     screenSharing
                       ? 'bg-[#8C1D7D] border-[#8C1D7D] text-white'
-                      : isFullscreen
-                        ? 'bg-white/10 border-white/15 text-white hover:bg-white/20'
-                        : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
+                      : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
                   }`}
                 >
-                  <MonitorUp className="w-3.5 h-3.5" />
-                  <span>{screenSharing ? 'Stop Share' : 'Share Screen'}</span>
+                  {screenSharing ? (
+                    <>
+                      <MonitorOff className="w-4 h-4" />
+                      <span>Stop Share</span>
+                    </>
+                  ) : (
+                    <>
+                      <MonitorUp className="w-4 h-4 text-[#8C1D7D]" />
+                      <span>Share Screen</span>
+                    </>
+                  )}
                 </button>
-
+              ) : (
                 <button
                   type="button"
-                  onClick={() => executeJitsiCommand('toggleParticipantsPane', !participantsOpen)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
-                    participantsOpen
-                      ? 'bg-[#F4EEF8] border-[#8C1D7D]/40 text-[#8C1D7D]'
-                      : isFullscreen
-                        ? 'bg-white/10 border-white/15 text-white hover:bg-white/20'
-                        : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
+                  disabled
+                  title="Only the Meeting Host can share their screen"
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border cursor-not-allowed whitespace-nowrap ${
+                    hostIsSharingRemote
+                      ? 'bg-[#F4EEF8] border-[#8C1D7D]/30 text-[#8C1D7D]'
+                      : 'bg-[#FAF7FC] border-[#E9D8EE] text-[#8E849D]'
                   }`}
                 >
-                  <Users className="w-3.5 h-3.5" />
-                  <span>Participants ({participantCount})</span>
+                  {hostIsSharingRemote ? (
+                    <>
+                      <MonitorUp className="w-3.5 h-3.5" />
+                      <span>Host Sharing</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Share (Host only)</span>
+                    </>
+                  )}
                 </button>
+              )}
 
+              {/* Host Control: Allow All Cameras Toggle */}
+              {isHost && (
                 <button
                   type="button"
-                  onClick={() => executeJitsiCommand('toggleRaiseHand')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
-                    handRaised
-                      ? 'bg-amber-50 border-amber-300 text-amber-800'
-                      : isFullscreen
-                        ? 'bg-white/10 border-white/15 text-white hover:bg-white/20'
-                        : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
+                  onClick={handleToggleAllowAllCameras}
+                  aria-pressed={roomState.allowAllCameras}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                    roomState.allowAllCameras
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                      : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
                   }`}
                 >
-                  <Hand className="w-3.5 h-3.5" />
-                  <span>{handRaised ? 'Lower Hand' : 'Raise Hand'}</span>
+                  <ShieldCheck
+                    className={`w-4 h-4 ${
+                      roomState.allowAllCameras ? 'text-emerald-600' : 'text-[#8C1D7D]'
+                    }`}
+                  />
+                  <span>
+                    {roomState.allowAllCameras ? 'Allow All Cameras: ON' : 'Allow All Cameras'}
+                  </span>
                 </button>
-              </div>
-            ) : (
-              <p className={`text-xs ${isFullscreen ? 'text-white/65' : 'text-[#787086]'}`}>
-                Use the in-room toolbar for Mic, Camera, Screen Share, Participants, and Raise Hand.
-              </p>
-            )}
+              )}
+            </div>
+
+            {/* Secondary Room Controls (Raise Hand, Participants, Host End for All) */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={handleToggleRaiseHand}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                  handRaised
+                    ? 'bg-amber-50 border-amber-300 text-amber-800'
+                    : 'bg-white border-[#E9D8EE] text-[#524B5E] hover:border-[#8C1D7D]/40'
+                }`}
+              >
+                <Hand className="w-4 h-4" />
+                <span className="hidden sm:inline">{handRaised ? 'Lower Hand' : 'Raise Hand'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setParticipantsOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                  participantsOpen
+                    ? 'bg-[#F4EEF8] border-[#8C1D7D]/40 text-[#8C1D7D]'
+                    : 'bg-white border-[#E9D8EE] text-[#524B5E] hover:border-[#8C1D7D]/40'
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                <span>{participants.length}</span>
+              </button>
+
+              {isHost && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmEndAll((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 transition-colors whitespace-nowrap"
+                >
+                  <PhoneOff className="w-3.5 h-3.5" />
+                  <span>End for All</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -889,8 +1369,8 @@ export function StudyMeetView({
             Study Meet · Live Class & Group Room
           </h1>
           <p className="text-sm text-[#787086] mt-1">
-            Launch multi-student online classes with screen sharing, or join a classmate&apos;s room
-            by code or shared link.
+            Launch fast, popup-free study rooms with Host screen sharing and camera controls, or
+            join a classmate&apos;s room by code or shared link.
           </p>
         </div>
 
@@ -900,6 +1380,23 @@ export function StudyMeetView({
           <span className="font-mono font-semibold text-[#8C1D7D]">{currentUser.username}</span>
         </div>
       </div>
+
+      {lobbyNotice && (
+        <div
+          role="status"
+          className="px-4 py-3 rounded-xl bg-[#F4EEF8] border border-[#E9D8EE] text-xs text-[#524B5E] flex items-center justify-between gap-3"
+        >
+          <span>{lobbyNotice}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notice"
+            onClick={() => setLobbyNotice(null)}
+            className="p-1 text-[#787086] hover:text-[#1E1B24] rounded-lg"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Primary Two-Action Grid: Create New Meeting & Join Meeting */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -915,8 +1412,8 @@ export function StudyMeetView({
                   Create New Meeting
                 </h2>
                 <p className="text-xs text-[#787086] mt-0.5 leading-relaxed">
-                  Generate a unique Study Meet room ID and shareable link for group revision or
-                  live classes.
+                  Generate a room code as the Meeting Host with screen sharing and participant
+                  camera permissions.
                 </p>
               </div>
             </div>
@@ -934,7 +1431,7 @@ export function StudyMeetView({
                 value={meetingTopic}
                 onChange={(e) => setMeetingTopic(e.target.value)}
                 placeholder="e.g., CS 301 Dynamic Programming Live Class"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
+                className="w-full px-3.5 py-2.5 text-base sm:text-sm bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
               />
             </div>
 
@@ -953,7 +1450,9 @@ export function StudyMeetView({
               <div className="p-4 rounded-2xl bg-[#FAF7FC] border border-[#E9D8EE] space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <p className="text-[11px] font-medium text-[#787086]">Meeting Room Ready</p>
+                    <p className="text-[11px] font-medium text-[#787086]">
+                      Meeting Room Ready · You are Host
+                    </p>
                     <p className="font-mono text-base font-bold text-[#8C1D7D] mt-0.5">
                       {createdCode}
                     </p>
@@ -979,11 +1478,11 @@ export function StudyMeetView({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => enterMeetingRoom(createdCode, meetingTopic)}
+                    onClick={() => enterMeetingRoom(createdCode, meetingTopic, true)}
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#8C1D7D] hover:bg-[#7A186D] text-white text-xs font-medium rounded-xl shadow-xs transition-colors whitespace-nowrap"
                   >
                     <Video className="w-3.5 h-3.5" />
-                    Enter Meeting Room
+                    Enter as Host
                   </button>
 
                   <button
@@ -1096,16 +1595,16 @@ export function StudyMeetView({
 
           <div className="pt-4 border-t border-[#F1E6F5] flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#787086]">
             <span className="inline-flex items-center gap-1.5">
+              <Crown className="w-3.5 h-3.5 text-[#8C1D7D]" />
+              Host screen sharing
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#8C1D7D]" />
+              Allow All Cameras control
+            </span>
+            <span className="inline-flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-[#8C1D7D]" />
-              Multi-student video & audio
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <MonitorUp className="w-3.5 h-3.5 text-[#8C1D7D]" />
-              Screen sharing
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Hand className="w-3.5 h-3.5 text-[#8C1D7D]" />
-              Raise hand & participants
+              Instant WebRTC rooms
             </span>
           </div>
         </section>
@@ -1121,7 +1620,7 @@ export function StudyMeetView({
                 <h2 className="font-display text-lg font-semibold text-[#1E1B24]">Join Meeting</h2>
                 <p className="text-xs text-[#787086] mt-0.5 leading-relaxed">
                   Enter a room code (e.g., <span className="font-mono text-[#8C1D7D]">SLH-4K9M2P</span>
-                  ) or paste any shared Study Meet link to join the exact same live session.
+                  ) or paste a shared Study Meet link to join right away.
                 </p>
               </div>
             </div>
@@ -1144,7 +1643,7 @@ export function StudyMeetView({
                       if (joinError) setJoinError(null);
                     }}
                     placeholder="SLH-4K9M2P or paste ?meet=... link"
-                    className="flex-1 px-3.5 py-2.5 text-sm font-mono bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
+                    className="flex-1 px-3.5 py-2.5 text-base sm:text-sm font-mono bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                   />
                   <button
                     type="submit"
@@ -1179,11 +1678,12 @@ export function StudyMeetView({
                         </p>
                         <p className="text-[11px] font-mono text-[#8C1D7D]">
                           {item.code} · {item.joinedAt}
+                          {item.wasHost ? ' · Host' : ''}
                         </p>
                       </div>
                       <button
                         type="button"
-                        onClick={() => enterMeetingRoom(item.code, item.topic)}
+                        onClick={() => enterMeetingRoom(item.code, item.topic, item.wasHost)}
                         className="px-3 py-1.5 text-xs font-medium text-[#8C1D7D] bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/40 rounded-lg transition-colors whitespace-nowrap"
                       >
                         Rejoin
@@ -1196,10 +1696,9 @@ export function StudyMeetView({
           </div>
 
           <div className="p-3.5 rounded-xl bg-[#F4EEF8]/70 border border-[#E9D8EE] text-xs text-[#524B5E] leading-relaxed">
-            <strong className="text-[#1E1B24]">Tip:</strong> When a classmate shares a Study Meet
-            link inside <span className="font-mono text-[#8C1D7D]">@username</span> chat, click{' '}
-            <strong>Join Study Meet</strong> directly on the message card to enter their room
-            instantly.
+            <strong className="text-[#1E1B24]">Host Permissions:</strong> Participants join with
+            cameras locked until the Meeting Host toggles <strong>Allow All Cameras</strong>, and
+            only the Host can share their screen.
           </div>
         </section>
       </div>
