@@ -20,7 +20,6 @@ export interface StudyMeetRoomState {
   hostPeerId: string | null;
   hostUsername: string | null;
   hostFullName: string | null;
-  allowAllCameras: boolean;
   screenSharingPeerId: string | null;
   screenSharingUsername: string | null;
   updatedAt: number;
@@ -101,7 +100,6 @@ export class StudyMeetRoomController {
       hostPeerId: selfProfile.isHost ? selfProfile.peerId : null,
       hostUsername: selfProfile.isHost ? selfProfile.username : null,
       hostFullName: selfProfile.isHost ? selfProfile.fullName : null,
-      allowAllCameras: false,
       screenSharingPeerId: null,
       screenSharingUsername: null,
       updatedAt: Date.now(),
@@ -130,52 +128,58 @@ export class StudyMeetRoomController {
     }
 
     if (supabase) {
-      const channel = supabase.channel(this.channelName, {
-        config: {
-          broadcast: { self: false },
-          presence: { key: this.selfPeerId },
-        },
-      });
-
-      channel
-        .on('broadcast', { event: 'meet_envelope' }, ({ payload }) => {
-          if (this.destroyed || !payload || typeof payload !== 'object') return;
-          const env = payload as BroadcastEnvelope;
-          if (env.fromPeerId === this.selfPeerId) return;
-          this.handleEnvelope(env);
-        })
-        .on('presence', { event: 'sync' }, () => {
-          if (this.destroyed) return;
-          this.syncPresenceState(channel.presenceState<StudyMeetParticipant>());
-        })
-        .on('presence', { event: 'join' }, ({ key }) => {
-          if (this.destroyed || !key || key === this.selfPeerId) return;
-          if (this.selfProfile.isHost) {
-            this.sendEnvelope('room_state', this.roomState);
-          }
-          this.sendEnvelope('peer_hello', this.selfProfile);
-        })
-        .on('presence', { event: 'leave' }, ({ key }) => {
-          if (this.destroyed || !key || key === this.selfPeerId) return;
-          this.removeRemotePeer(key);
-        })
-        .subscribe((status) => {
-          if (this.destroyed) return;
-          if (status === 'SUBSCRIBED') {
-            this.callbacks.onConnectionStatusChange('connected');
-            void channel.track(this.selfProfile).catch(() => {});
-            this.sendEnvelope('peer_hello', this.selfProfile);
-            if (this.selfProfile.isHost) {
-              this.sendEnvelope('room_state', this.roomState);
-            } else {
-              this.sendEnvelope('request_state', { requester: this.selfPeerId });
-            }
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-            this.callbacks.onConnectionStatusChange('local');
-          }
+      try {
+        const channel = supabase.channel(this.channelName, {
+          config: {
+            broadcast: { self: false },
+            presence: { key: this.selfPeerId },
+          },
         });
 
-      this.supabaseChannel = channel;
+        channel
+          .on('broadcast', { event: 'meet_envelope' }, ({ payload }) => {
+            if (this.destroyed || !payload || typeof payload !== 'object') return;
+            const env = payload as BroadcastEnvelope;
+            if (env.fromPeerId === this.selfPeerId) return;
+            this.handleEnvelope(env);
+          })
+          .on('presence', { event: 'sync' }, () => {
+            if (this.destroyed) return;
+            this.syncPresenceState(channel.presenceState<StudyMeetParticipant>());
+          })
+          .on('presence', { event: 'join' }, ({ key }) => {
+            if (this.destroyed || !key || key === this.selfPeerId) return;
+            if (this.selfProfile.isHost) {
+              this.sendEnvelope('room_state', this.roomState);
+            }
+            this.sendEnvelope('peer_hello', this.selfProfile);
+          })
+          .on('presence', { event: 'leave' }, ({ key }) => {
+            if (this.destroyed || !key || key === this.selfPeerId) return;
+            this.removeRemotePeer(key);
+          })
+          .subscribe((status) => {
+            if (this.destroyed) return;
+            if (status === 'SUBSCRIBED') {
+              this.callbacks.onConnectionStatusChange('connected');
+              void channel.track(this.selfProfile).catch(() => {});
+              this.sendEnvelope('peer_hello', this.selfProfile);
+              if (this.selfProfile.isHost) {
+                this.sendEnvelope('room_state', this.roomState);
+              } else {
+                this.sendEnvelope('request_state', { requester: this.selfPeerId });
+              }
+            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+              this.callbacks.onConnectionStatusChange('local');
+            }
+          });
+
+        this.supabaseChannel = channel;
+      } catch {
+        // Never block room entry if realtime setup fails; continue seamlessly in local mode
+        this.callbacks.onConnectionStatusChange('local');
+        this.sendEnvelope('peer_hello', this.selfProfile);
+      }
     } else {
       this.callbacks.onConnectionStatusChange('local');
       this.sendEnvelope('peer_hello', this.selfProfile);
@@ -424,7 +428,7 @@ export class StudyMeetRoomController {
 
       case 'room_state': {
         const incoming = env.payload as StudyMeetRoomState | undefined;
-        if (!incoming || typeof incoming.allowAllCameras !== 'boolean') return;
+        if (!incoming || typeof incoming.updatedAt !== 'number') return;
         if (this.selfProfile.isHost && incoming.hostPeerId !== this.selfPeerId) return;
         if (incoming.updatedAt >= this.roomState.updatedAt || !this.roomState.hostPeerId) {
           this.roomState = { ...incoming };

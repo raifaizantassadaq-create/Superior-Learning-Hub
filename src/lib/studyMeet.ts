@@ -59,22 +59,27 @@ export function normalizeMeetingCode(rawInput: string): string | null {
 
   let candidate = trimmed;
 
-  // Extract ?meet=... from full URL or query fragment
+  // Extract ?meet=... from full URL, query fragment, or pasted chat invite text
   const meetParamMatch = trimmed.match(/[?&]meet=([A-Za-z0-9_-]+)/i);
   if (meetParamMatch?.[1]) {
     candidate = meetParamMatch[1];
-  } else if (/^https?:\/\//i.test(trimmed)) {
-    try {
-      const parsed = new URL(trimmed);
-      const qp = parsed.searchParams.get('meet');
-      if (qp) {
-        candidate = qp;
-      } else {
-        const lastSeg = parsed.pathname.split('/').filter(Boolean).pop();
-        if (lastSeg) candidate = lastSeg;
+  } else {
+    const codeLabelMatch = trimmed.match(/Room Code:\s*([A-Za-z0-9_-]+)/i);
+    if (codeLabelMatch?.[1]) {
+      candidate = codeLabelMatch[1];
+    } else if (/^https?:\/\//i.test(trimmed)) {
+      try {
+        const parsed = new URL(trimmed);
+        const qp = parsed.searchParams.get('meet');
+        if (qp) {
+          candidate = qp;
+        } else {
+          const lastSeg = parsed.pathname.split('/').filter(Boolean).pop();
+          if (lastSeg) candidate = lastSeg;
+        }
+      } catch {
+        // Keep raw candidate
       }
-    } catch {
-      // Keep raw candidate
     }
   }
 
@@ -83,7 +88,7 @@ export function normalizeMeetingCode(rawInput: string): string | null {
     .toUpperCase()
     .replace(/[^A-Z0-9-]/g, '');
 
-  if (candidate.length < 4 || candidate.length > 24) {
+  if (candidate.length < 3 || candidate.length > 32) {
     return null;
   }
 

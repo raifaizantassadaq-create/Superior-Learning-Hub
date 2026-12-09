@@ -17,7 +17,6 @@ import {
   Plus,
   RefreshCw,
   Send,
-  ShieldCheck,
   Users,
   Video,
   VideoOff,
@@ -166,7 +165,6 @@ export function StudyMeetView({
     hostPeerId: null,
     hostUsername: null,
     hostFullName: null,
-    allowAllCameras: false,
     screenSharingPeerId: null,
     screenSharingUsername: null,
     updatedAt: 0,
@@ -195,18 +193,7 @@ export function StudyMeetView({
   const audioTrackRef = useRef<MediaStreamTrack | null>(null);
   const videoTrackRef = useRef<MediaStreamTrack | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
-  const camOnRef = useRef(false);
-  const micOnRef = useRef(false);
   const screenSharingRef = useRef(false);
-
-  // Keep refs in sync
-  useEffect(() => {
-    camOnRef.current = camOn;
-  }, [camOn]);
-
-  useEffect(() => {
-    micOnRef.current = micOn;
-  }, [micOn]);
 
   useEffect(() => {
     screenSharingRef.current = screenSharing;
@@ -296,10 +283,33 @@ export function StudyMeetView({
       setParticipantsOpen(false);
       setIsHost(resolvedHost);
       setActiveTopic(topic.trim());
+      // Immediately render local participant tile on room entry (zero wait on network/media)
+      setParticipants([
+        {
+          peerId: selfPeerId,
+          userId: currentUser.id ?? selfPeerId,
+          fullName: currentUser.fullName || 'Student',
+          username: currentUser.username || '@student',
+          avatar: currentUser.avatar || '',
+          isHost: resolvedHost,
+          micOn: false,
+          camOn: false,
+          screenSharing: false,
+          handRaised: false,
+          joinedAt: Date.now(),
+        },
+      ]);
       setActiveRoomCode(normalized);
       recordRecentMeeting(normalized, topic, resolvedHost);
     },
-    [recordRecentMeeting]
+    [
+      currentUser.avatar,
+      currentUser.fullName,
+      currentUser.id,
+      currentUser.username,
+      recordRecentMeeting,
+      selfPeerId,
+    ]
   );
 
   // Auto-enter when opened with an incoming room code (e.g. from ?meet=... URL or chat button)
@@ -385,45 +395,42 @@ export function StudyMeetView({
     controllerRef.current = controller;
     controller.start();
 
-    // Non-blocking initial media setup:
-    // - Host requests mic + camera cleanly (gracefully falls back to audio-only or muted)
-    // - Non-host starts with mic only because allowAllCameras defaults to OFF
+    // Non-blocking initial media setup for all participants (cameras open by default):
+    // Try audio + video first; gracefully fall back to audio-only or muted without blocking join
     const initLocalMedia = async () => {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
         if (!cancelled) {
-          setMediaNotice('Browser camera/microphone API is unavailable in this environment.');
+          setMediaNotice('Camera & microphone are unavailable in this browser. You can still view the room.');
         }
         return;
       }
 
-      if (isHost) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
-            video: { width: { ideal: 960 }, height: { ideal: 540 }, facingMode: 'user' },
-          });
-          if (cancelled) {
-            stream.getTracks().forEach((t) => t.stop());
-            return;
-          }
-          const aTrack = stream.getAudioTracks()[0] ?? null;
-          const vTrack = stream.getVideoTracks()[0] ?? null;
-          audioTrackRef.current = aTrack;
-          videoTrackRef.current = vTrack;
-          if (vTrack) {
-            setLocalCamStream(new MediaStream([vTrack]));
-          }
-          setMicOn(Boolean(aTrack));
-          setCamOn(Boolean(vTrack));
-          controller.updateLocalParticipant({
-            micOn: Boolean(aTrack),
-            camOn: Boolean(vTrack),
-          });
-          syncOutboundTracks();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: { width: { ideal: 960 }, height: { ideal: 540 }, facingMode: 'user' },
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
           return;
-        } catch {
-          // Fall through to audio-only attempt
         }
+        const aTrack = stream.getAudioTracks()[0] ?? null;
+        const vTrack = stream.getVideoTracks()[0] ?? null;
+        audioTrackRef.current = aTrack;
+        videoTrackRef.current = vTrack;
+        if (vTrack) {
+          setLocalCamStream(new MediaStream([vTrack]));
+        }
+        setMicOn(Boolean(aTrack));
+        setCamOn(Boolean(vTrack));
+        controller.updateLocalParticipant({
+          micOn: Boolean(aTrack),
+          camOn: Boolean(vTrack),
+        });
+        syncOutboundTracks();
+        return;
+      } catch {
+        // Fallback to audio-only when no camera is available or camera permission is denied
       }
 
       try {
@@ -435,11 +442,15 @@ export function StudyMeetView({
         const aTrack = audioStream.getAudioTracks()[0] ?? null;
         audioTrackRef.current = aTrack;
         setMicOn(Boolean(aTrack));
+        setCamOn(false);
         controller.updateLocalParticipant({ micOn: Boolean(aTrack), camOn: false });
         syncOutboundTracks();
+        if (!cancelled) {
+          setMediaNotice('Joined with audio only — no camera detected or permission not granted. Tap Camera anytime to retry.');
+        }
       } catch {
         if (!cancelled) {
-          setMediaNotice('Microphone is muted. Tap Mic anytime to grant permission and speak.');
+          setMediaNotice('Camera & mic are off. Tap Mic or Camera anytime to grant permission.');
         }
       }
     };
@@ -467,25 +478,6 @@ export function StudyMeetView({
     stopAllLocalMedia,
     syncOutboundTracks,
   ]);
-
-  // Enforce Host camera permission on non-host participants immediately when allowAllCameras becomes OFF
-  useEffect(() => {
-    if (!activeRoomCode || isHost) return;
-    if (!roomState.allowAllCameras && (camOnRef.current || videoTrackRef.current)) {
-      if (videoTrackRef.current) {
-        try {
-          videoTrackRef.current.stop();
-        } catch {
-          // Ignore
-        }
-        videoTrackRef.current = null;
-      }
-      setLocalCamStream(null);
-      setCamOn(false);
-      controllerRef.current?.updateLocalParticipant({ camOn: false });
-      syncOutboundTracks();
-    }
-  }, [activeRoomCode, isHost, roomState.allowAllCameras, syncOutboundTracks]);
 
   const handleToggleMic = async () => {
     setMediaNotice(null);
@@ -516,10 +508,6 @@ export function StudyMeetView({
   };
 
   const handleToggleCamera = async () => {
-    if (!isHost && !roomState.allowAllCameras) {
-      setMediaNotice('Waiting for Host to allow cameras.');
-      return;
-    }
     setMediaNotice(null);
 
     if (camOn) {
@@ -548,14 +536,22 @@ export function StudyMeetView({
         video: { width: { ideal: 960 }, height: { ideal: 540 }, facingMode: 'user' },
       });
       const vTrack = stream.getVideoTracks()[0] ?? null;
-      if (!vTrack) return;
+      if (!vTrack) {
+        setMediaNotice('No camera was detected on this device.');
+        return;
+      }
       videoTrackRef.current = vTrack;
       setLocalCamStream(new MediaStream([vTrack]));
       setCamOn(true);
       controllerRef.current?.updateLocalParticipant({ camOn: true });
       syncOutboundTracks();
-    } catch {
-      setMediaNotice('Allow camera permission in your browser to turn on video.');
+    } catch (err) {
+      const errName = err instanceof DOMException ? err.name : '';
+      if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+        setMediaNotice('No camera found on this device. You can continue with audio.');
+      } else {
+        setMediaNotice('Camera permission denied. Allow camera access in your browser to turn on video.');
+      }
     }
   };
 
@@ -629,14 +625,6 @@ export function StudyMeetView({
       }
       setMediaNotice('Could not start screen sharing. Please try again.');
     }
-  };
-
-  const handleToggleAllowAllCameras = () => {
-    if (!isHost) return;
-    const next = !roomState.allowAllCameras;
-    // Instant local update + real-time broadcast to all participants
-    setRoomState((prev) => ({ ...prev, allowAllCameras: next, updatedAt: Date.now() }));
-    controllerRef.current?.updateRoomStateAsHost({ allowAllCameras: next });
   };
 
   const handleToggleRaiseHand = () => {
@@ -746,7 +734,6 @@ export function StudyMeetView({
   // ACTIVE POPUP-FREE MULTI-PARTICIPANT STUDY MEET ROOM
   // ============================================================================
   if (activeRoomCode) {
-    const cameraLockedForParticipant = !isHost && !roomState.allowAllCameras;
     const hostIsSharingRemote = Boolean(
       !isHost && roomState.screenSharingPeerId && roomState.screenSharingPeerId !== selfPeerId
     );
@@ -941,8 +928,8 @@ export function StudyMeetView({
             </div>
           )}
 
-          {/* Contextual Room Status Strip (Camera Lock / Host Screen Share / Media Info) */}
-          {(cameraLockedForParticipant || hostIsSharingRemote || mediaNotice) && (
+          {/* Contextual Room Status Strip (Host Screen Share / Non-Blocking Media Info) */}
+          {(hostIsSharingRemote || mediaNotice) && (
             <div className="px-3 sm:px-4 py-1.5 bg-[#FAF7FC] border-b border-[#F1E6F5] flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 {hostIsSharingRemote && (
@@ -951,12 +938,6 @@ export function StudyMeetView({
                     <span>
                       Host ({roomState.screenSharingUsername || 'Host'}) is sharing screen
                     </span>
-                  </span>
-                )}
-                {cameraLockedForParticipant && (
-                  <span className="inline-flex items-center gap-1.5 text-[#524B5E]">
-                    <Lock className="w-3.5 h-3.5 text-[#8C1D7D] shrink-0" />
-                    <span>Waiting for Host to allow cameras</span>
                   </span>
                 )}
                 {mediaNotice && (
@@ -1037,7 +1018,6 @@ export function StudyMeetView({
                       roomState.screenSharingPeerId === participant.peerId
                     )
                 );
-                const participantCamLocked = !participant.isHost && !roomState.allowAllCameras;
 
                 return (
                   <div
@@ -1080,14 +1060,7 @@ export function StudyMeetView({
                             {participant.username}
                           </p>
                         </div>
-                        {participantCamLocked ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-[11px] text-white/75">
-                            <Lock className="w-3 h-3 text-[#E5A7DC]" />
-                            Camera locked by Host
-                          </span>
-                        ) : (
-                          <span className="text-[11px] text-white/55">Camera off</span>
-                        )}
+                        <span className="text-[11px] text-white/55">Camera off</span>
                       </div>
                     )}
 
@@ -1200,32 +1173,18 @@ export function StudyMeetView({
                 <span>{micOn ? 'Mic' : 'Muted'}</span>
               </button>
 
-              {/* Camera Toggle (Locked for Non-Hosts until Host Enables Allow All Cameras) */}
+              {/* Camera Toggle (Open for all participants by default) */}
               <button
                 type="button"
                 onClick={() => void handleToggleCamera()}
-                disabled={cameraLockedForParticipant}
-                title={
-                  cameraLockedForParticipant
-                    ? 'Waiting for Host to allow cameras'
-                    : camOn
-                      ? 'Turn off camera'
-                      : 'Turn on camera'
-                }
+                title={camOn ? 'Turn off camera' : 'Turn on camera'}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
-                  cameraLockedForParticipant
-                    ? 'bg-[#FAF7FC] border-[#E9D8EE] text-[#8E849D] cursor-not-allowed opacity-80'
-                    : camOn
-                      ? 'bg-[#F4EEF8] border-[#8C1D7D]/50 text-[#8C1D7D]'
-                      : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
+                  camOn
+                    ? 'bg-[#F4EEF8] border-[#8C1D7D]/50 text-[#8C1D7D]'
+                    : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
                 }`}
               >
-                {cameraLockedForParticipant ? (
-                  <>
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>Cam Locked</span>
-                  </>
-                ) : camOn ? (
+                {camOn ? (
                   <>
                     <Video className="w-4 h-4" />
                     <span>Camera On</span>
@@ -1283,29 +1242,6 @@ export function StudyMeetView({
                       <span>Share (Host only)</span>
                     </>
                   )}
-                </button>
-              )}
-
-              {/* Host Control: Allow All Cameras Toggle */}
-              {isHost && (
-                <button
-                  type="button"
-                  onClick={handleToggleAllowAllCameras}
-                  aria-pressed={roomState.allowAllCameras}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
-                    roomState.allowAllCameras
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                      : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
-                  }`}
-                >
-                  <ShieldCheck
-                    className={`w-4 h-4 ${
-                      roomState.allowAllCameras ? 'text-emerald-600' : 'text-[#8C1D7D]'
-                    }`}
-                  />
-                  <span>
-                    {roomState.allowAllCameras ? 'Allow All Cameras: ON' : 'Allow All Cameras'}
-                  </span>
                 </button>
               )}
             </div>
@@ -1369,8 +1305,8 @@ export function StudyMeetView({
             Study Meet · Live Class & Group Room
           </h1>
           <p className="text-sm text-[#787086] mt-1">
-            Launch fast, popup-free study rooms with Host screen sharing and camera controls, or
-            join a classmate&apos;s room by code or shared link.
+            Launch fast, popup-free study rooms with Host screen sharing and instant video, or join
+            a classmate&apos;s room by code or shared link.
           </p>
         </div>
 
@@ -1412,8 +1348,8 @@ export function StudyMeetView({
                   Create New Meeting
                 </h2>
                 <p className="text-xs text-[#787086] mt-0.5 leading-relaxed">
-                  Generate a room code as the Meeting Host with screen sharing and participant
-                  camera permissions.
+                  Generate a room code as the Meeting Host with screen sharing and instant invite
+                  links.
                 </p>
               </div>
             </div>
@@ -1599,8 +1535,8 @@ export function StudyMeetView({
               Host screen sharing
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#8C1D7D]" />
-              Allow All Cameras control
+              <Video className="w-3.5 h-3.5 text-[#8C1D7D]" />
+              Open participant cameras
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-[#8C1D7D]" />
@@ -1696,9 +1632,9 @@ export function StudyMeetView({
           </div>
 
           <div className="p-3.5 rounded-xl bg-[#F4EEF8]/70 border border-[#E9D8EE] text-xs text-[#524B5E] leading-relaxed">
-            <strong className="text-[#1E1B24]">Host Permissions:</strong> Participants join with
-            cameras locked until the Meeting Host toggles <strong>Allow All Cameras</strong>, and
-            only the Host can share their screen.
+            <strong className="text-[#1E1B24]">Quick Join:</strong> Enter any room code or paste a
+            shared Study Meet link to enter immediately. All participants can toggle their camera
+            and mic freely, while only the Host can share their screen.
           </div>
         </section>
       </div>
