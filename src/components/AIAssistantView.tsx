@@ -93,6 +93,8 @@ const LANGUAGE_OPTIONS: Array<{
   { id: 'en', label: 'English', title: 'English' },
 ];
 
+const SINGLE_CHAT_STORAGE_KEY = 'slh_single_ai_chat_v1';
+
 const INITIAL_MESSAGES: AssistantTurn[] = [
   {
     id: 'welcome-ai',
@@ -101,6 +103,112 @@ const INITIAL_MESSAGES: AssistantTurn[] = [
     timestamp: 'Just now',
   },
 ];
+
+function sanitizeAttachmentsForStorage(
+  attachments?: StudyAttachment[],
+  compact = false
+): StudyAttachment[] | undefined {
+  if (!attachments || attachments.length === 0) return undefined;
+  return attachments.map((att) => ({
+    id: att.id,
+    name: att.name,
+    mimeType: att.mimeType,
+    durationSec: att.durationSec,
+    sizeBytes: att.sizeBytes,
+    previewUrl:
+      !compact &&
+      att.previewUrl &&
+      att.previewUrl.startsWith('data:image/') &&
+      att.previewUrl.length <= 120_000
+        ? att.previewUrl
+        : undefined,
+    textContent:
+      !compact && att.textContent ? att.textContent.slice(0, 8_000) : undefined,
+  }));
+}
+
+function loadSingleSavedChat(): AssistantTurn[] {
+  if (typeof window === 'undefined') return INITIAL_MESSAGES;
+  try {
+    const raw = window.localStorage.getItem(SINGLE_CHAT_STORAGE_KEY);
+    if (!raw) return INITIAL_MESSAGES;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_MESSAGES;
+
+    const validTurns: AssistantTurn[] = parsed
+      .filter((item): item is AssistantTurn => {
+        if (!item || typeof item !== 'object') return false;
+        const candidate = item as Record<string, unknown>;
+        return (
+          typeof candidate.id === 'string' &&
+          (candidate.role === 'user' || candidate.role === 'model') &&
+          typeof candidate.text === 'string' &&
+          typeof candidate.timestamp === 'string'
+        );
+      })
+      .filter((turn) => !(turn.role === 'model' && !turn.text.trim()))
+      .map((turn) => ({
+        id: turn.id,
+        role: turn.role,
+        text: turn.text,
+        timestamp: turn.timestamp,
+        attachments: Array.isArray(turn.attachments)
+          ? sanitizeAttachmentsForStorage(turn.attachments)
+          : undefined,
+      }));
+
+    return validTurns.length > 0 ? validTurns : INITIAL_MESSAGES;
+  } catch {
+    return INITIAL_MESSAGES;
+  }
+}
+
+function saveSingleChatToStorage(turns: AssistantTurn[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const persistable = turns.filter((turn) => !(turn.role === 'model' && !turn.text.trim()));
+    if (
+      persistable.length === 0 ||
+      (persistable.length === 1 && persistable[0].id === 'welcome-ai')
+    ) {
+      window.localStorage.removeItem(SINGLE_CHAT_STORAGE_KEY);
+      return;
+    }
+
+    const payload = persistable.map((turn) => ({
+      id: turn.id,
+      role: turn.role,
+      text: turn.text,
+      timestamp: turn.timestamp,
+      attachments: sanitizeAttachmentsForStorage(turn.attachments, false),
+    }));
+
+    try {
+      window.localStorage.setItem(SINGLE_CHAT_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Fallback if localStorage quota is tight: persist without inline previews/text blobs
+      const compactPayload = persistable.map((turn) => ({
+        id: turn.id,
+        role: turn.role,
+        text: turn.text,
+        timestamp: turn.timestamp,
+        attachments: sanitizeAttachmentsForStorage(turn.attachments, true),
+      }));
+      window.localStorage.setItem(SINGLE_CHAT_STORAGE_KEY, JSON.stringify(compactPayload));
+    }
+  } catch {
+    // Ignore storage unavailability (e.g., private browsing quota restrictions)
+  }
+}
+
+function clearSingleChatFromStorage(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(SINGLE_CHAT_STORAGE_KEY);
+  } catch {
+    // Ignore storage removal errors
+  }
+}
 
 function formatFileSize(bytes?: number): string {
   if (!bytes || bytes <= 0) return '';
@@ -347,7 +455,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
   const [mode, setMode] = useState<StudyMode>('summarize');
   const [speed, setSpeed] = useState<SpeedMode>('standard');
   const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguagePreference>('auto');
-  const [messages, setMessages] = useState<AssistantTurn[]>(INITIAL_MESSAGES);
+  const [messages, setMessages] = useState<AssistantTurn[]>(() => loadSingleSavedChat());
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<StudyAttachment[]>([]);
   const [loading, setLoading] = useState(false);
@@ -386,6 +494,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const promptTextareaRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const hasMountedRef = useRef(false);
   const noticeTimerRef = useRef<number | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
 
@@ -480,8 +589,16 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
     };
   }, []);
 
+  // Persist ONLY the single active AI conversation whenever messages update
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    saveSingleChatToStorage(messages);
+  }, [messages]);
+
+  // Keep view scrolled cleanly to the latest message on initial restore and updates
+  useEffect(() => {
+    const behavior: ScrollBehavior = hasMountedRef.current ? 'smooth' : 'auto';
+    hasMountedRef.current = true;
+    endRef.current?.scrollIntoView({ behavior });
   }, [messages, loading]);
 
   // Clean up recording streams, speech synthesis, active streams, object URLs, and timers on unmount
@@ -955,11 +1072,14 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
     stopSpeechOutput();
     createdAudioUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
     createdAudioUrlsRef.current = [];
+    clearSingleChatFromStorage();
     setMessages(INITIAL_MESSAGES);
+    setInput('');
     setAttachments([]);
     setStreamingTurnId(null);
     setLoading(false);
     setError(null);
+    showNotice('Started a new chat', 2600);
   };
 
   return (
