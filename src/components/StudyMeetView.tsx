@@ -8,6 +8,7 @@ import {
   Link2,
   Loader2,
   Lock,
+  MessageSquare,
   MessageSquareShare,
   Mic,
   MicOff,
@@ -32,6 +33,7 @@ import {
 } from '../lib/studyMeet';
 import {
   StudyMeetRoomController,
+  type StudyMeetChatMessage,
   type StudyMeetParticipant,
   type StudyMeetRoomState,
 } from '../lib/studyMeetRtc';
@@ -181,6 +183,12 @@ export function StudyMeetView({
   const [participantsOpen, setParticipantsOpen] = useState(false);
   const [confirmEndAll, setConfirmEndAll] = useState(false);
 
+  // In-room Live Chat state
+  const [liveChatOpen, setLiveChatOpen] = useState(false);
+  const [roomChatMessages, setRoomChatMessages] = useState<StudyMeetChatMessage[]>([]);
+  const [roomChatDraft, setRoomChatDraft] = useState('');
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+
   // Copy & Send-in-Chat UI state
   const [copiedTarget, setCopiedTarget] = useState<'lobby' | 'room' | null>(null);
   const [chatShareOpen, setChatShareOpen] = useState<'lobby' | 'room' | null>(null);
@@ -194,10 +202,25 @@ export function StudyMeetView({
   const videoTrackRef = useRef<MediaStreamTrack | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const screenSharingRef = useRef(false);
+  const liveChatOpenRef = useRef(false);
+  const roomChatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     screenSharingRef.current = screenSharing;
   }, [screenSharing]);
+
+  useEffect(() => {
+    liveChatOpenRef.current = liveChatOpen;
+    if (liveChatOpen) {
+      setUnreadChatCount(0);
+    }
+  }, [liveChatOpen]);
+
+  useEffect(() => {
+    if (liveChatOpen) {
+      roomChatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [roomChatMessages.length, liveChatOpen]);
 
   // Keep a valid default peer selected for Send Link in Chat
   useEffect(() => {
@@ -281,6 +304,10 @@ export function StudyMeetView({
       setShareFeedback(null);
       setConfirmEndAll(false);
       setParticipantsOpen(false);
+      setLiveChatOpen(false);
+      setRoomChatMessages([]);
+      setRoomChatDraft('');
+      setUnreadChatCount(0);
       setIsHost(resolvedHost);
       setActiveTopic(topic.trim());
       // Immediately render local participant tile on room entry (zero wait on network/media)
@@ -334,6 +361,10 @@ export function StudyMeetView({
       setHandRaised(false);
       setParticipantsOpen(false);
       setConfirmEndAll(false);
+      setLiveChatOpen(false);
+      setRoomChatMessages([]);
+      setRoomChatDraft('');
+      setUnreadChatCount(0);
       setChatShareOpen(null);
       setMediaNotice(null);
       setActiveRoomCode(null);
@@ -381,6 +412,16 @@ export function StudyMeetView({
       },
       onRoomStateChange: (nextState) => {
         if (!cancelled) setRoomState(nextState);
+      },
+      onChatMessage: (incomingMsg) => {
+        if (cancelled) return;
+        setRoomChatMessages((prev) => {
+          if (prev.some((m) => m.id === incomingMsg.id)) return prev;
+          return [...prev, incomingMsg];
+        });
+        if (!liveChatOpenRef.current && incomingMsg.senderPeerId !== selfPeerId) {
+          setUnreadChatCount((count) => count + 1);
+        }
       },
       onMeetingEndedByHost: (hostUsername) => {
         if (!cancelled) {
@@ -631,6 +672,29 @@ export function StudyMeetView({
     const next = !handRaised;
     setHandRaised(next);
     controllerRef.current?.updateLocalParticipant({ handRaised: next });
+  };
+
+  const handleSendRoomChat = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = roomChatDraft.trim();
+    if (!trimmed) return;
+    setRoomChatDraft('');
+
+    const broadcastMsg = controllerRef.current?.sendChatMessage(trimmed);
+    const localMsg: StudyMeetChatMessage = broadcastMsg ?? {
+      id: `mchat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      senderPeerId: selfPeerId,
+      senderName: currentUser.fullName || 'Student',
+      senderUsername: currentUser.username || '@student',
+      isHost,
+      text: trimmed,
+      timestamp: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      createdAt: Date.now(),
+    };
+
+    setRoomChatMessages((prev) =>
+      prev.some((m) => m.id === localMsg.id) ? prev : [...prev, localMsg]
+    );
   };
 
   const handleConfirmEndForAll = () => {
@@ -961,197 +1025,353 @@ export function StudyMeetView({
             </div>
           )}
 
-          {/* Responsive Video & Screen-Share Stage */}
-          <div className="min-h-[55dvh] flex-1 bg-[#14111A] p-3 sm:p-4 flex flex-col gap-3 overflow-y-auto">
-            {/* Prominent Host Screen Share Stage */}
-            {activeScreenShare && (
-              <div className="w-full rounded-2xl overflow-hidden bg-[#0C0A10] border border-[#8C1D7D]/50 flex flex-col">
-                <div className="px-3 py-1.5 bg-[#1E1929] border-b border-white/10 flex items-center justify-between gap-2 text-xs text-white">
-                  <span className="inline-flex items-center gap-1.5 font-medium truncate">
-                    <MonitorUp className="w-3.5 h-3.5 text-[#E5A7DC] shrink-0" />
-                    <span className="truncate">
-                      {activeScreenShare.isLocal
-                        ? 'You (Host) are sharing your screen'
-                        : `Host (${activeScreenShare.presenterUsername}) is sharing screen`}
+          {/* Responsive Video Stage + Collapsible In-Room Live Chat Layout */}
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden bg-[#14111A]">
+            {/* Primary Video & Screen-Share Stage */}
+            <div className="flex-1 min-w-0 min-h-[55dvh] lg:min-h-[60dvh] p-3 sm:p-4 flex flex-col gap-3 overflow-y-auto">
+              {/* Screen-Share Priority Layout: Large Primary Stage */}
+              {activeScreenShare && (
+                <div className="flex-1 min-h-[52dvh] lg:min-h-[54dvh] w-full rounded-2xl overflow-hidden bg-[#0C0A10] border border-[#8C1D7D]/55 flex flex-col">
+                  <div className="px-3 py-1.5 bg-[#1E1929] border-b border-white/10 flex items-center justify-between gap-2 text-xs text-white shrink-0">
+                    <span className="inline-flex items-center gap-1.5 font-medium truncate">
+                      <MonitorUp className="w-3.5 h-3.5 text-[#E5A7DC] shrink-0" />
+                      <span className="truncate">
+                        {activeScreenShare.isLocal
+                          ? 'You (Host) are sharing your screen'
+                          : `Host (${activeScreenShare.presenterUsername}) is sharing screen`}
+                      </span>
                     </span>
-                  </span>
-                  {activeScreenShare.isLocal && (
-                    <button
-                      type="button"
-                      onClick={stopScreenShare}
-                      className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-medium shrink-0"
-                    >
-                      Stop Sharing
-                    </button>
-                  )}
-                </div>
-                <div className="w-full aspect-video max-h-[45dvh] bg-black flex items-center justify-center">
-                  {activeScreenShare.stream ? (
-                    <StreamVideo
-                      stream={activeScreenShare.stream}
-                      muted
-                      fit="contain"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center gap-2 text-white/70 text-xs">
-                      <Loader2 className="w-5 h-5 animate-spin text-[#E5A7DC]" />
-                      <span>Connecting to Host screen share...</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Participant Tiles Grid (grid-cols-1 on mobile, sm:grid-cols-2 on larger) */}
-            <div className={`grid ${tileGridCols} gap-3 flex-1 content-center`}>
-              {participants.map((participant) => {
-                const isLocal = participant.peerId === selfPeerId;
-                const remoteStream = isLocal ? null : (remoteStreams[participant.peerId] ?? null);
-                const tileVideoStream = isLocal ? localCamStream : remoteStream;
-                const showLiveVideo = Boolean(
-                  participant.camOn &&
-                    tileVideoStream &&
-                    tileVideoStream.getVideoTracks().some((t) => t.readyState === 'live') &&
-                    // Avoid showing the host's screen twice if remoteStream currently carries the screen track
-                    !(
-                      !isLocal &&
-                      roomState.screenSharingPeerId === participant.peerId
-                    )
-                );
-
-                return (
-                  <div
-                    key={participant.peerId}
-                    className={`relative aspect-video min-h-[190px] sm:min-h-[220px] rounded-2xl overflow-hidden bg-[#1E1929] border transition-colors ${
-                      participant.handRaised
-                        ? 'border-amber-400/80 ring-1 ring-amber-400/40'
-                        : participant.isHost
-                          ? 'border-[#8C1D7D]/50'
-                          : 'border-white/10'
-                    }`}
-                  >
-                    {/* Ensure remote audio always plays even when camera is off */}
-                    {!isLocal && remoteStream && !showLiveVideo && (
-                      <RemoteAudio stream={remoteStream} />
+                    {activeScreenShare.isLocal && (
+                      <button
+                        type="button"
+                        onClick={stopScreenShare}
+                        className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-medium shrink-0"
+                      >
+                        Stop Sharing
+                      </button>
                     )}
-
-                    {showLiveVideo ? (
+                  </div>
+                  <div className="flex-1 min-h-0 w-full bg-black flex items-center justify-center">
+                    {activeScreenShare.stream ? (
                       <StreamVideo
-                        stream={tileVideoStream}
-                        muted={isLocal}
-                        mirrored={isLocal}
-                        fit="cover"
+                        stream={activeScreenShare.stream}
+                        muted
+                        fit="contain"
                       />
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 px-4 text-center">
-                        <div className="ring-2 ring-[#8C1D7D]/45 rounded-full p-0.5">
-                          <Avatar
-                            src={participant.avatar}
-                            name={participant.fullName}
-                            size="lg"
-                          />
-                        </div>
-                        <div className="min-w-0 max-w-full">
-                          <p className="text-sm font-semibold text-white truncate">
-                            {participant.fullName}
-                            {isLocal ? ' (You)' : ''}
-                          </p>
-                          <p className="text-xs font-mono text-[#E5A7DC] truncate">
-                            {participant.username}
-                          </p>
-                        </div>
-                        <span className="text-[11px] text-white/55">Camera off</span>
+                      <div className="flex flex-col items-center gap-2 text-white/70 text-xs">
+                        <Loader2 className="w-5 h-5 animate-spin text-[#E5A7DC]" />
+                        <span>Connecting to Host screen share...</span>
                       </div>
                     )}
+                  </div>
+                </div>
+              )}
 
-                    {/* Top-right Hand Raised Indicator */}
-                    {participant.handRaised && (
-                      <div className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400 text-[#1E1B24] text-[11px] font-semibold shadow-sm">
-                        <Hand className="w-3 h-3" />
-                        <span>Hand</span>
-                      </div>
-                    )}
+              {/* Participant Cards: Minimized Scrollable Strip when Screen Sharing or 3+ Members */}
+              {(() => {
+                const useMinimizedCards = Boolean(activeScreenShare) || participants.length > 2;
+                const containerClasses = activeScreenShare
+                  ? 'shrink-0 max-h-[160px] overflow-y-auto pr-0.5'
+                  : participants.length > 2
+                    ? 'flex-1 max-h-[56dvh] overflow-y-auto pr-0.5'
+                    : 'flex-1 flex flex-col justify-center';
+                const gridClasses = activeScreenShare
+                  ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2'
+                  : participants.length > 2
+                    ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5'
+                    : `grid ${tileGridCols} gap-3`;
 
-                    {/* Bottom-left Identity & Mic Overlay */}
-                    <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#14111A]/80 backdrop-blur-xs text-white text-xs max-w-[82%] min-w-0">
-                        {participant.isHost && (
-                          <Crown className="w-3 h-3 text-amber-300 shrink-0" />
-                        )}
-                        <span className="truncate font-medium">
-                          {participant.username}
-                          {isLocal ? ' (You)' : ''}
-                        </span>
-                      </div>
-                      <span
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                          participant.micOn
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : 'bg-red-500/25 text-red-200'
-                        }`}
-                      >
-                        {participant.micOn ? (
-                          <Mic className="w-3.5 h-3.5" />
-                        ) : (
-                          <MicOff className="w-3.5 h-3.5" />
-                        )}
-                      </span>
+                return (
+                  <div className={containerClasses}>
+                    <div className={gridClasses}>
+                      {participants.map((participant) => {
+                        const isLocal = participant.peerId === selfPeerId;
+                        const remoteStream = isLocal
+                          ? null
+                          : (remoteStreams[participant.peerId] ?? null);
+                        const tileVideoStream = isLocal ? localCamStream : remoteStream;
+                        const showLiveVideo = Boolean(
+                          participant.camOn &&
+                            tileVideoStream &&
+                            tileVideoStream.getVideoTracks().some((t) => t.readyState === 'live') &&
+                            !(
+                              !isLocal &&
+                              roomState.screenSharingPeerId === participant.peerId
+                            )
+                        );
+
+                        return (
+                          <div
+                            key={participant.peerId}
+                            className={`relative overflow-hidden bg-[#1E1929] border transition-colors ${
+                              activeScreenShare
+                                ? 'h-[86px] sm:h-[98px] rounded-xl'
+                                : useMinimizedCards
+                                  ? 'h-[120px] sm:h-[142px] rounded-xl'
+                                  : 'aspect-video min-h-[190px] sm:min-h-[220px] rounded-2xl'
+                            } ${
+                              participant.handRaised
+                                ? 'border-amber-400/80 ring-1 ring-amber-400/40'
+                                : participant.isHost
+                                  ? 'border-[#8C1D7D]/50'
+                                  : 'border-white/10'
+                            }`}
+                          >
+                            {/* Ensure remote audio always plays even when camera is off */}
+                            {!isLocal && remoteStream && !showLiveVideo && (
+                              <RemoteAudio stream={remoteStream} />
+                            )}
+
+                            {showLiveVideo ? (
+                              <StreamVideo
+                                stream={tileVideoStream}
+                                muted={isLocal}
+                                mirrored={isLocal}
+                                fit="cover"
+                              />
+                            ) : useMinimizedCards ? (
+                              <div className="w-full h-full flex flex-col items-center justify-center gap-1 px-2 text-center pb-5">
+                                <Avatar
+                                  src={participant.avatar}
+                                  name={participant.fullName}
+                                  size="sm"
+                                />
+                                {!activeScreenShare && (
+                                  <p className="text-[11px] font-medium text-white/90 truncate max-w-full">
+                                    {participant.fullName}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 px-4 text-center">
+                                <div className="ring-2 ring-[#8C1D7D]/45 rounded-full p-0.5">
+                                  <Avatar
+                                    src={participant.avatar}
+                                    name={participant.fullName}
+                                    size="lg"
+                                  />
+                                </div>
+                                <div className="min-w-0 max-w-full">
+                                  <p className="text-sm font-semibold text-white truncate">
+                                    {participant.fullName}
+                                    {isLocal ? ' (You)' : ''}
+                                  </p>
+                                  <p className="text-xs font-mono text-[#E5A7DC] truncate">
+                                    {participant.username}
+                                  </p>
+                                </div>
+                                <span className="text-[11px] text-white/55">Camera off</span>
+                              </div>
+                            )}
+
+                            {/* Top-right Hand Raised Indicator */}
+                            {participant.handRaised && (
+                              <div
+                                className={`absolute inline-flex items-center gap-1 rounded-full bg-amber-400 text-[#1E1B24] font-semibold shadow-sm ${
+                                  useMinimizedCards
+                                    ? 'top-1.5 right-1.5 px-1.5 py-0.5 text-[10px]'
+                                    : 'top-2.5 right-2.5 px-2 py-0.5 text-[11px]'
+                                }`}
+                              >
+                                <Hand className="w-2.5 h-2.5" />
+                                {!activeScreenShare && <span>Hand</span>}
+                              </div>
+                            )}
+
+                            {/* Bottom Identity & Mic Overlay */}
+                            <div
+                              className={`absolute flex items-center justify-between gap-1.5 pointer-events-none ${
+                                useMinimizedCards
+                                  ? 'bottom-1.5 left-1.5 right-1.5'
+                                  : 'bottom-2.5 left-2.5 right-2.5'
+                              }`}
+                            >
+                              <div
+                                className={`inline-flex items-center gap-1 rounded-md bg-[#14111A]/85 backdrop-blur-xs text-white max-w-[80%] min-w-0 ${
+                                  useMinimizedCards
+                                    ? 'px-1.5 py-0.5 text-[10px]'
+                                    : 'px-2.5 py-1 text-xs rounded-lg'
+                                }`}
+                              >
+                                {participant.isHost && (
+                                  <Crown className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                                )}
+                                <span className="truncate font-medium">
+                                  {participant.username}
+                                  {isLocal ? ' (You)' : ''}
+                                </span>
+                              </div>
+                              <span
+                                className={`rounded-md flex items-center justify-center shrink-0 ${
+                                  useMinimizedCards ? 'w-5 h-5' : 'w-7 h-7 rounded-lg'
+                                } ${
+                                  participant.micOn
+                                    ? 'bg-emerald-500/20 text-emerald-300'
+                                    : 'bg-red-500/25 text-red-200'
+                                }`}
+                              >
+                                {participant.micOn ? (
+                                  <Mic className={useMinimizedCards ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} />
+                                ) : (
+                                  <MicOff
+                                    className={useMinimizedCards ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'}
+                                  />
+                                )}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 );
-              })}
-            </div>
+              })()}
 
-            {/* Compact Collapsible Participants Drawer inside Stage */}
-            {participantsOpen && (
-              <div className="rounded-xl bg-[#1E1929] border border-white/10 p-3 text-white space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold">
-                    Participants ({participants.length})
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setParticipantsOpen(false)}
-                    className="p-1 text-white/60 hover:text-white rounded-md"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {participants.map((p) => (
-                    <div
-                      key={p.peerId}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/5 text-xs"
+              {/* Compact Collapsible Participants Drawer inside Stage */}
+              {participantsOpen && (
+                <div className="shrink-0 rounded-xl bg-[#1E1929] border border-white/10 p-3 text-white space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold">
+                      Participants ({participants.length})
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setParticipantsOpen(false)}
+                      className="p-1 text-white/60 hover:text-white rounded-md"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Avatar src={p.avatar} name={p.fullName} size="sm" />
-                        <div className="min-w-0">
-                          <p className="font-medium truncate">
-                            {p.fullName}
-                            {p.peerId === selfPeerId ? ' (You)' : ''}
-                          </p>
-                          <p className="text-[11px] font-mono text-[#E5A7DC] truncate">
-                            {p.username}
-                            {p.isHost ? ' · Host' : ''}
-                          </p>
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {participants.map((p) => (
+                      <div
+                        key={p.peerId}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/5 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Avatar src={p.avatar} name={p.fullName} size="sm" />
+                          <div className="min-w-0">
+                            <p className="font-medium truncate">
+                              {p.fullName}
+                              {p.peerId === selfPeerId ? ' (You)' : ''}
+                            </p>
+                            <p className="text-[11px] font-mono text-[#E5A7DC] truncate">
+                              {p.username}
+                              {p.isHost ? ' · Host' : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0 text-white/70">
+                          {p.micOn ? (
+                            <Mic className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <MicOff className="w-3.5 h-3.5 text-red-400" />
+                          )}
+                          {p.camOn ? (
+                            <Video className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <VideoOff className="w-3.5 h-3.5 text-white/40" />
+                          )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0 text-white/70">
-                        {p.micOn ? (
-                          <Mic className="w-3.5 h-3.5 text-emerald-400" />
-                        ) : (
-                          <MicOff className="w-3.5 h-3.5 text-red-400" />
-                        )}
-                        {p.camOn ? (
-                          <Video className="w-3.5 h-3.5 text-emerald-400" />
-                        ) : (
-                          <VideoOff className="w-3.5 h-3.5 text-white/40" />
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
+            </div>
+
+            {/* Collapsible In-Room Live Chat Drawer (Bottom Sheet on Mobile, Side Panel on Desktop) */}
+            {liveChatOpen && (
+              <aside
+                aria-label="In-room live chat"
+                className="w-full lg:w-80 xl:w-88 max-h-[42dvh] lg:max-h-none border-t lg:border-t-0 lg:border-l border-[#E9D8EE] bg-white flex flex-col shrink-0 min-h-0"
+              >
+                <div className="px-3.5 py-2.5 border-b border-[#F1E6F5] bg-white flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MessageSquare className="w-4 h-4 text-[#8C1D7D] shrink-0" />
+                    <h3 className="text-xs font-semibold text-[#1E1B24] truncate">
+                      Room Live Chat
+                    </h3>
+                    <span className="text-[11px] font-mono text-[#8E849D]">
+                      ({roomChatMessages.length})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close live chat"
+                    onClick={() => setLiveChatOpen(false)}
+                    className="p-1 text-[#787086] hover:text-[#1E1B24] hover:bg-[#FAF7FC] rounded-lg transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 min-h-[130px] overflow-y-auto overflow-x-hidden p-3 space-y-2.5 bg-[#FAF7FC]">
+                  {roomChatMessages.length === 0 ? (
+                    <div className="h-full min-h-[100px] flex flex-col items-center justify-center text-center px-4">
+                      <p className="text-xs font-medium text-[#524B5E]">
+                        No messages in this room yet
+                      </p>
+                      <p className="text-[11px] text-[#8E849D] mt-0.5">
+                        Send a quick question or link without interrupting the session.
+                      </p>
+                    </div>
+                  ) : (
+                    roomChatMessages.map((msg) => {
+                      const isMine = msg.senderPeerId === selfPeerId;
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`flex flex-col min-w-0 ${isMine ? 'items-end' : 'items-start'}`}
+                        >
+                          <div className="flex items-center gap-1.5 mb-0.5 text-[10px] text-[#787086]">
+                            {msg.isHost && (
+                              <Crown className="w-2.5 h-2.5 text-[#8C1D7D] shrink-0" />
+                            )}
+                            <span className="font-mono font-medium text-[#8C1D7D]">
+                              {isMine ? 'You' : msg.senderUsername}
+                            </span>
+                            <span className="tabular-nums text-[#8E849D]">{msg.timestamp}</span>
+                          </div>
+                          <div
+                            className={`max-w-[88%] rounded-xl px-3 py-2 text-xs leading-relaxed break-words [overflow-wrap:anywhere] ${
+                              isMine
+                                ? 'bg-[#8C1D7D] text-white'
+                                : 'bg-white border border-[#E9D8EE] text-[#1E1B24]'
+                            }`}
+                          >
+                            {msg.text}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={roomChatEndRef} />
+                </div>
+
+                <form
+                  onSubmit={handleSendRoomChat}
+                  className="p-2.5 border-t border-[#E9D8EE] bg-white flex items-center gap-2 shrink-0"
+                >
+                  <input
+                    type="text"
+                    value={roomChatDraft}
+                    onChange={(e) => setRoomChatDraft(e.target.value)}
+                    placeholder="Message everyone in room..."
+                    aria-label="Room live chat message"
+                    className="flex-1 min-w-0 px-3 py-2 text-[16px] md:text-xs bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!roomChatDraft.trim()}
+                    aria-label="Send live chat message"
+                    className="h-9 w-9 inline-flex items-center justify-center rounded-xl bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 text-white transition-colors shrink-0"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              </aside>
             )}
           </div>
 
@@ -1246,8 +1466,28 @@ export function StudyMeetView({
               )}
             </div>
 
-            {/* Secondary Room Controls (Raise Hand, Participants, Host End for All) */}
+            {/* Secondary Room Controls (Live Chat, Raise Hand, Participants, Host End for All) */}
             <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+              {/* Live Chat Toggle with Unread Badge */}
+              <button
+                type="button"
+                onClick={() => setLiveChatOpen((prev) => !prev)}
+                aria-expanded={liveChatOpen}
+                className={`relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                  liveChatOpen
+                    ? 'bg-[#F4EEF8] border-[#8C1D7D]/50 text-[#8C1D7D]'
+                    : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
+                }`}
+              >
+                <MessageSquare className="w-4 h-4 text-[#8C1D7D]" />
+                <span>Live Chat</span>
+                {unreadChatCount > 0 && !liveChatOpen && (
+                  <span className="ml-0.5 px-1.5 py-0.5 min-w-[18px] text-[10px] font-mono font-bold rounded-full bg-[#8C1D7D] text-white leading-none text-center tabular-nums">
+                    {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                  </span>
+                )}
+              </button>
+
               <button
                 type="button"
                 onClick={handleToggleRaiseHand}

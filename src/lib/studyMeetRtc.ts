@@ -25,6 +25,17 @@ export interface StudyMeetRoomState {
   updatedAt: number;
 }
 
+export interface StudyMeetChatMessage {
+  id: string;
+  senderPeerId: string;
+  senderName: string;
+  senderUsername: string;
+  isHost: boolean;
+  text: string;
+  timestamp: string;
+  createdAt: number;
+}
+
 interface SignalPayload {
   type: 'offer' | 'answer' | 'ice';
   fromPeerId: string;
@@ -41,7 +52,8 @@ interface BroadcastEnvelope {
     | 'room_state'
     | 'request_state'
     | 'rtc_signal'
-    | 'meeting_ended';
+    | 'meeting_ended'
+    | 'room_chat';
   fromPeerId: string;
   payload: unknown;
 }
@@ -50,6 +62,7 @@ export interface StudyMeetRoomCallbacks {
   onParticipantsChange: (participants: StudyMeetParticipant[]) => void;
   onRemoteStreamChange: (peerId: string, stream: MediaStream | null) => void;
   onRoomStateChange: (state: StudyMeetRoomState) => void;
+  onChatMessage?: (message: StudyMeetChatMessage) => void;
   onMeetingEndedByHost: (hostUsername: string) => void;
   onConnectionStatusChange: (status: 'connecting' | 'connected' | 'local') => void;
 }
@@ -221,6 +234,24 @@ export class StudyMeetRoomController {
       hostUsername: this.selfProfile.username,
       endedAt: Date.now(),
     });
+  }
+
+  public sendChatMessage(rawText: string): StudyMeetChatMessage | null {
+    const text = rawText.trim();
+    if (this.destroyed || !text) return null;
+    const now = Date.now();
+    const message: StudyMeetChatMessage = {
+      id: `mchat-${now}-${Math.random().toString(36).slice(2, 7)}`,
+      senderPeerId: this.selfPeerId,
+      senderName: this.selfProfile.fullName,
+      senderUsername: this.selfProfile.username,
+      isHost: this.selfProfile.isHost,
+      text,
+      timestamp: new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      createdAt: now,
+    };
+    this.sendEnvelope('room_chat', message);
+    return message;
   }
 
   /**
@@ -440,6 +471,20 @@ export class StudyMeetRoomController {
       case 'meeting_ended': {
         const data = env.payload as { hostUsername?: string } | undefined;
         this.callbacks.onMeetingEndedByHost(data?.hostUsername || 'Host');
+        break;
+      }
+
+      case 'room_chat': {
+        const incoming = env.payload as StudyMeetChatMessage | undefined;
+        if (
+          !incoming ||
+          typeof incoming.id !== 'string' ||
+          typeof incoming.text !== 'string' ||
+          !incoming.text.trim()
+        ) {
+          return;
+        }
+        this.callbacks.onChatMessage?.(incoming);
         break;
       }
 
