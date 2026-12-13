@@ -10,6 +10,12 @@ const QUIZ_BATCH_FOCUS_ANGLES = [
   'comparisons, trade-offs, edge cases, and common misconceptions',
   'experimental interpretation, analysis, and synthesis across subtopics',
   'advanced implications, failure modes, and exam-style conceptual traps',
+  'historical context, landmark models, and theoretical derivations',
+  'system interactions, constraints, and boundary conditions',
+  'diagnostic reasoning, error detection, and troubleshooting scenarios',
+  'quantitative relationships, formulas, and unit/scaling analysis',
+  'design decisions, optimization criteria, and practical limitations',
+  'cross-topic integration, multi-step reasoning, and comprehensive review',
 ];
 
 export const config = {
@@ -607,14 +613,14 @@ async function handleQuiz(req: any, res: any, apiKey: string) {
       : 'Intermediate';
 
   const requestedCount = Math.min(
-    25,
+    30,
     Math.max(1, Math.round(Number(questionCount ?? count) || 5))
   );
 
   const safeAvoidList = Array.isArray(avoidQuestions)
     ? avoidQuestions
         .filter((q: unknown): q is string => typeof q === 'string' && q.trim().length > 0)
-        .slice(-40)
+        .slice(-60)
         .map((q: string) => q.trim().slice(0, 100))
     : [];
 

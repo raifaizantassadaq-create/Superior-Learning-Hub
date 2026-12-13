@@ -14,6 +14,9 @@ import {
   generatePracticeQuiz,
   MAX_QUIZ_QUESTIONS,
   MIN_QUIZ_QUESTIONS,
+  QUIZ_BATCH_SIZE,
+  QUIZ_SINGLE_CALL_MAX,
+  type GeneratedQuizResult,
   type QuizGenerationProgress,
 } from '../services/geminiService';
 import type { QuizDeck } from '../types';
@@ -42,6 +45,7 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState<QuizGenerationProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [partialResult, setPartialResult] = useState<GeneratedQuizResult | null>(null);
 
   const [activeDeck, setActiveDeck] = useState<QuizDeck | null>(null);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -54,6 +58,7 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
     setAnswers({});
     setSubmitted(false);
     setError(null);
+    setPartialResult(null);
   };
 
   const handleCountChange = (value: string) => {
@@ -123,15 +128,20 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
 
     setGenerating(true);
     setError(null);
-    const totalBatches = resolvedCount <= 25 ? 1 : Math.ceil(resolvedCount / 20);
+    setPartialResult(null);
+    const totalBatches =
+      resolvedCount <= QUIZ_SINGLE_CALL_MAX ? 1 : Math.ceil(resolvedCount / QUIZ_BATCH_SIZE);
     setProgress({
       completed: 0,
       total: resolvedCount,
       batchStart: 1,
-      batchEnd: Math.min(resolvedCount <= 25 ? resolvedCount : 20, resolvedCount),
+      batchEnd: Math.min(
+        resolvedCount <= QUIZ_SINGLE_CALL_MAX ? resolvedCount : QUIZ_BATCH_SIZE,
+        resolvedCount
+      ),
       batchIndex: 1,
       totalBatches,
-      activeBatches: Math.min(3, totalBatches),
+      activeBatches: 1,
     });
 
     try {
@@ -141,7 +151,12 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
         questionCount: resolvedCount,
         onProgress: (nextProgress) => setProgress(nextProgress),
       });
-      startDeck(generatedDeck);
+
+      if (generatedDeck.partialWarning && generatedDeck.questions.length > 0) {
+        setPartialResult(generatedDeck);
+      } else {
+        startDeck(generatedDeck);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Quiz generation failed.');
     } finally {
@@ -443,6 +458,46 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
           </div>
         )}
 
+        {partialResult?.partialWarning && !generating && (
+          <div
+            role="status"
+            className="mt-4 p-4 rounded-xl border border-amber-200 bg-amber-50/90 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 text-xs sm:text-sm min-w-0">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-0.5 min-w-0">
+                <p className="font-semibold text-amber-950">
+                  Generated {partialResult.partialWarning.generatedCount} of{' '}
+                  {partialResult.partialWarning.requestedCount} questions
+                </p>
+                <p className="text-xs text-amber-800 leading-relaxed">
+                  Batch {partialResult.partialWarning.failedBatch}/
+                  {partialResult.partialWarning.totalBatches} hit a temporary server error after
+                  automatic retries. You can start right away with the{' '}
+                  {partialResult.questions.length} ready questions or try generating again.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => startDeck(partialResult)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl shadow-xs shadow-[#8C1D7D]/20 transition-all duration-150 whitespace-nowrap"
+              >
+                Start with {partialResult.questions.length} Questions
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPartialResult(null)}
+                className="px-3 py-2 text-xs font-medium text-amber-900 bg-white/80 hover:bg-white border border-amber-200 rounded-xl transition-colors whitespace-nowrap"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
         <form onSubmit={handleGenerate} className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-5">
             <label className="block text-xs font-medium text-[#524B5E] mb-1.5">
@@ -515,8 +570,12 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
             >
               {generating ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Building...</span>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  <span className="tabular-nums">
+                    {progress && progress.totalBatches > 1
+                      ? `Batch ${progress.batchIndex}/${progress.totalBatches}`
+                      : 'Building...'}
+                  </span>
                 </>
               ) : (
                 <>
@@ -575,14 +634,16 @@ export function QuizCornerView({ onQuizComplete }: QuizCornerViewProps) {
               <div className="inline-flex items-center gap-2 font-medium text-[#1E1B24]">
                 <Loader2 className="w-4 h-4 animate-spin text-[#8C1D7D] shrink-0" />
                 <span>
-                  {progress.totalBatches > 1
-                    ? `Generating questions ${progress.batchStart}–${progress.batchEnd} of ${progress.total}...`
-                    : `Generating ${progress.total} practice ${progress.total === 1 ? 'question' : 'questions'} with Gemini...`}
+                  {progress.statusMessage
+                    ? progress.statusMessage
+                    : progress.totalBatches > 1
+                      ? `Generating batch ${progress.batchIndex}/${progress.totalBatches} (${progress.batchStart}–${progress.batchEnd} of ${progress.total})...`
+                      : `Generating ${progress.total} practice ${progress.total === 1 ? 'question' : 'questions'}...`}
                 </span>
               </div>
               <span className="font-mono tabular-nums text-[#787086]">
                 {progress.totalBatches > 1
-                  ? `${progress.completed}/${progress.total} ready · ${progress.totalBatches} parallel batches`
+                  ? `${progress.completed}/${progress.total} ready · batch ${progress.batchIndex}/${progress.totalBatches}`
                   : `${progress.total} MCQs`}
               </span>
             </div>

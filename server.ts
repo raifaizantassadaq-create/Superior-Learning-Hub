@@ -23,6 +23,12 @@ const QUIZ_BATCH_FOCUS_ANGLES = [
   'comparisons, trade-offs, edge cases, and common misconceptions',
   'experimental interpretation, analysis, and synthesis across subtopics',
   'advanced implications, failure modes, and exam-style conceptual traps',
+  'historical context, landmark models, and theoretical derivations',
+  'system interactions, constraints, and boundary conditions',
+  'diagnostic reasoning, error detection, and troubleshooting scenarios',
+  'quantitative relationships, formulas, and unit/scaling analysis',
+  'design decisions, optimization criteria, and practical limitations',
+  'cross-topic integration, multi-step reasoning, and comprehensive review',
 ];
 
 let cachedGeminiClient: GoogleGenAI | null = null;
@@ -702,14 +708,14 @@ async function startServer() {
           : 'Intermediate';
 
       const requestedCount = Math.min(
-        25,
+        30,
         Math.max(1, Math.round(Number(questionCount ?? count) || 5))
       );
 
       const safeAvoidList = Array.isArray(avoidQuestions)
         ? avoidQuestions
             .filter((q): q is string => typeof q === 'string' && q.trim().length > 0)
-            .slice(-40)
+            .slice(-60)
             .map((q) => q.trim().slice(0, 100))
         : [];
 
@@ -744,7 +750,7 @@ async function startServer() {
       });
 
       const rawJson = stripJsonCodeFences(response.text ?? '');
-      const parsed = JSON.parse(rawJson) as {
+      let parsed: {
         title?: string;
         questions?: Array<{
           question: string;
@@ -754,6 +760,18 @@ async function startServer() {
           explanation: string;
         }>;
       };
+
+      try {
+        parsed = JSON.parse(rawJson);
+      } catch {
+        res.status(502).json({
+          error: 'HTTP 502: Quiz batch returned malformed JSON. Retrying automatically.',
+          rawError: rawJson.slice(0, 300),
+          code: 'INVALID_JSON',
+          retryable: true,
+        });
+        return;
+      }
 
       if (!Array.isArray(parsed.questions) || parsed.questions.length === 0) {
         res.status(502).json({

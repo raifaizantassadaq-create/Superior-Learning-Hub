@@ -49,7 +49,22 @@ export interface QuizGenerationProgress {
   batchIndex: number;
   totalBatches: number;
   activeBatches?: number;
+  retryAttempt?: number;
+  maxRetries?: number;
+  statusMessage?: string;
 }
+
+export interface PartialQuizGenerationWarning {
+  requestedCount: number;
+  generatedCount: number;
+  failedBatch: number;
+  totalBatches: number;
+  reason: string;
+}
+
+export type GeneratedQuizResult = QuizDeck & {
+  partialWarning?: PartialQuizGenerationWarning;
+};
 
 export interface GenerateQuizParams {
   topic: string;
@@ -60,8 +75,11 @@ export interface GenerateQuizParams {
 
 export const MIN_QUIZ_QUESTIONS = 1;
 export const MAX_QUIZ_QUESTIONS = 300;
-const QUIZ_BATCH_SIZE = 20;
-const QUIZ_CONCURRENCY = 3;
+export const QUIZ_SINGLE_CALL_MAX = 30;
+export const QUIZ_BATCH_SIZE = 25;
+const QUIZ_REQUEST_TIMEOUT_MS = 45000;
+const QUIZ_RETRY_BACKOFF_MS = [1000, 2000, 4000] as const;
+const QUIZ_INTER_BATCH_DELAY_MS = 250;
 const MAX_CHAT_HISTORY_MESSAGES = 8;
 
 const WORKING_MODEL_STORAGE_KEY = 'slh_working_gemini_model';
@@ -77,6 +95,12 @@ const QUIZ_BATCH_FOCUS_ANGLES = [
   'comparisons, trade-offs, edge cases, and common misconceptions',
   'experimental interpretation, analysis, and synthesis across subtopics',
   'advanced implications, failure modes, and exam-style conceptual traps',
+  'historical context, landmark models, and theoretical derivations',
+  'system interactions, constraints, and boundary conditions',
+  'diagnostic reasoning, error detection, and troubleshooting scenarios',
+  'quantitative relationships, formulas, and unit/scaling analysis',
+  'design decisions, optimization criteria, and practical limitations',
+  'cross-topic integration, multi-step reasoning, and comprehensive review',
 ];
 
 /**
@@ -700,7 +724,7 @@ async function generateQuizBatchDirectRest(
       : '';
   const avoidClause =
     params.avoidQuestions.length > 0
-      ? ` Do not repeat these questions:\n- ${params.avoidQuestions.slice(-40).join('\n- ')}`
+      ? ` Do not repeat these questions:\n- ${params.avoidQuestions.slice(-60).join('\n- ')}`
       : '';
 
   const prompt = `Generate ${params.batchCount} unique, concise ${params.difficulty}-level MCQs on "${params.topic}".${batchFocusHint} Keep stems brief (1 sentence), provide 4 concise options, set correctAnswer to the exact right option string, correctIndex (0-3), and give a crisp 1-sentence explanation (<=20 words).${avoidClause}`;
@@ -730,7 +754,7 @@ async function generateQuizBatchDirectRest(
         },
       }),
     },
-    REQUEST_TIMEOUT_MS
+    QUIZ_REQUEST_TIMEOUT_MS
   );
 
   if (!response.ok) {
@@ -743,7 +767,7 @@ async function generateQuizBatchDirectRest(
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '');
 
-  const parsed = JSON.parse(rawText) as {
+  let parsed: {
     title?: string;
     questions?: Array<{
       question: string;
@@ -753,6 +777,16 @@ async function generateQuizBatchDirectRest(
       explanation: string;
     }>;
   };
+
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new GeminiRequestError(
+      'HTTP 502: Quiz batch returned malformed JSON.',
+      502,
+      { code: 'INVALID_JSON', rawError: rawText.slice(0, 300), retryable: true }
+    );
+  }
 
   if (!Array.isArray(parsed.questions) || parsed.questions.length === 0) {
     throw new GeminiRequestError(
@@ -938,6 +972,29 @@ function normalizeQuestionKey(question: string): string {
     .trim();
 }
 
+function isTransientQuizErrorMessage(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('overloaded') ||
+    lower.includes('429') ||
+    lower.includes('rate limit') ||
+    lower.includes('quota') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('504') ||
+    lower.includes('502') ||
+    lower.includes('500') ||
+    lower.includes('timeout') ||
+    lower.includes('timed out') ||
+    lower.includes('network') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('malformed json') ||
+    lower.includes('empty') ||
+    lower.includes('high demand')
+  );
+}
+
 async function generateQuizBatch(params: {
   topic: string;
   difficulty: QuizDifficulty;
@@ -962,7 +1019,7 @@ async function generateQuizBatch(params: {
           model,
         }),
       },
-      REQUEST_TIMEOUT_MS
+      QUIZ_REQUEST_TIMEOUT_MS
     );
 
     if (!response.ok) {
@@ -990,46 +1047,70 @@ async function generateQuizBatch(params: {
   });
 }
 
-async function runWithConcurrency<T, R>(
-  items: T[],
-  concurrency: number,
-  worker: (item: T, index: number) => Promise<R>
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let nextIndex = 0;
+async function generateQuizBatchWithRetry(
+  params: {
+    topic: string;
+    difficulty: QuizDifficulty;
+    batchCount: number;
+    avoidQuestions: string[];
+    batchIndex: number;
+    totalBatches: number;
+  },
+  onRetry?: (attempt: number, maxRetries: number, delayMs: number, reason: string) => void
+): Promise<QuizDeck> {
+  const maxRetries = QUIZ_RETRY_BACKOFF_MS.length;
+  let lastError: unknown = null;
 
-  const runner = async () => {
-    while (nextIndex < items.length) {
-      const current = nextIndex;
-      nextIndex += 1;
-      results[current] = await worker(items[current], current);
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    try {
+      return await generateQuizBatch(params);
+    } catch (err) {
+      lastError = err;
+      const errMsg = err instanceof Error ? err.message : String(err ?? 'Request failed');
+      const isNonRetryableAuthOrInput =
+        /\b(400|401|403)\b/.test(errMsg) ||
+        /api key is not configured|invalid api key|permission denied/i.test(errMsg);
+
+      if (
+        attempt >= maxRetries ||
+        isNonRetryableAuthOrInput ||
+        !isTransientQuizErrorMessage(errMsg)
+      ) {
+        throw err;
+      }
+
+      const delayMs = QUIZ_RETRY_BACKOFF_MS[attempt];
+      onRetry?.(attempt + 1, maxRetries, delayMs, errMsg);
+      await sleep(delayMs);
     }
-  };
+  }
 
-  const workerCount = Math.min(concurrency, items.length);
-  await Promise.all(Array.from({ length: workerCount }, () => runner()));
-  return results;
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Quiz batch generation failed after automatic retries.');
 }
 
 /**
  * Generates a structured multiple-choice practice quiz (1 to 300 questions).
- * - Counts <= 25 run in a single fast low-latency call.
- * - Counts > 25 split into 20-question chunks executed concurrently (up to 3 in
- *   parallel via Promise.all worker pool) and merge cleanly without duplicates.
+ * - Counts <= 30 run in a single fast API call with automatic 1s/2s/4s retry on 503/429/timeout.
+ * - Counts > 30 split into sequential 25-question chunks (e.g., 100 = 4 batches of 25) to avoid
+ *   concurrent 503 overload spikes, passing earlier stems to prevent duplicates.
+ * - If a later batch still fails after retries, returns already-generated questions alongside a
+ *   non-blocking `partialWarning` so students can still start the quiz immediately.
  */
 export async function generatePracticeQuiz({
   topic,
   difficulty,
   questionCount,
   onProgress,
-}: GenerateQuizParams): Promise<QuizDeck> {
+}: GenerateQuizParams): Promise<GeneratedQuizResult> {
   const targetCount = Math.min(
     MAX_QUIZ_QUESTIONS,
     Math.max(MIN_QUIZ_QUESTIONS, Math.round(questionCount || 5))
   );
 
-  // Small quizzes (<= 25) finish in a single fast call
-  if (targetCount <= 25) {
+  // Small quizzes (<= 30) finish in a single call with automatic backoff retries
+  if (targetCount <= QUIZ_SINGLE_CALL_MAX) {
     onProgress?.({
       completed: 0,
       total: targetCount,
@@ -1040,25 +1121,49 @@ export async function generatePracticeQuiz({
       activeBatches: 1,
     });
 
-    const singleDeck = await generateQuizBatch({
-      topic,
-      difficulty,
-      batchCount: targetCount,
-      avoidQuestions: [],
-      batchIndex: 1,
-      totalBatches: 1,
-    });
+    const singleDeck = await generateQuizBatchWithRetry(
+      {
+        topic,
+        difficulty,
+        batchCount: targetCount,
+        avoidQuestions: [],
+        batchIndex: 1,
+        totalBatches: 1,
+      },
+      (retryAttempt, maxRetries, delayMs) => {
+        onProgress?.({
+          completed: 0,
+          total: targetCount,
+          batchStart: 1,
+          batchEnd: targetCount,
+          batchIndex: 1,
+          totalBatches: 1,
+          activeBatches: 1,
+          retryAttempt,
+          maxRetries,
+          statusMessage: `Temporary server busy — retrying (${retryAttempt}/${maxRetries}) in ${Math.round(delayMs / 1000)}s...`,
+        });
+      }
+    );
 
-    const normalizedQuestions = singleDeck.questions.slice(0, targetCount).map((q, idx) => ({
-      ...q,
-      id: `q-${idx + 1}`,
-    }));
+    const seenKeys = new Set<string>();
+    const normalizedQuestions: QuizDeck['questions'] = [];
+    for (const q of singleDeck.questions) {
+      if (normalizedQuestions.length >= targetCount) break;
+      const key = normalizeQuestionKey(q.question || '');
+      if (!key || seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      normalizedQuestions.push({
+        ...q,
+        id: `q-${normalizedQuestions.length + 1}`,
+      });
+    }
 
     onProgress?.({
       completed: normalizedQuestions.length,
       total: targetCount,
       batchStart: 1,
-      batchEnd: targetCount,
+      batchEnd: normalizedQuestions.length,
       batchIndex: 1,
       totalBatches: 1,
       activeBatches: 0,
@@ -1070,6 +1175,7 @@ export async function generatePracticeQuiz({
     };
   }
 
+  // Split > 30 questions into sequential batches of at most 25 questions
   const chunkSizes: number[] = [];
   let remainingToPlan = targetCount;
   while (remainingToPlan > 0) {
@@ -1082,21 +1188,7 @@ export async function generatePracticeQuiz({
   const seenKeys = new Set<string>();
   const mergedQuestions: QuizDeck['questions'] = [];
   let deckTitle = `${topic} Practice Quiz`;
-  let completedBatches = 0;
-
-  const emitProgress = (batchIndex: number) => {
-    const batchStart = Math.min(targetCount, mergedQuestions.length + 1);
-    const batchEnd = Math.min(targetCount, mergedQuestions.length + QUIZ_BATCH_SIZE);
-    onProgress?.({
-      completed: mergedQuestions.length,
-      total: targetCount,
-      batchStart,
-      batchEnd,
-      batchIndex: Math.min(totalBatches, Math.max(1, batchIndex)),
-      totalBatches,
-      activeBatches: Math.min(QUIZ_CONCURRENCY, Math.max(0, totalBatches - completedBatches)),
-    });
-  };
+  let partialWarning: PartialQuizGenerationWarning | undefined;
 
   const mergeBatchDeck = (deck: QuizDeck, isFirstBatch: boolean) => {
     if (isFirstBatch && deck.title) {
@@ -1114,55 +1206,107 @@ export async function generatePracticeQuiz({
     }
   };
 
-  emitProgress(1);
+  let plannedOffset = 0;
 
-  let parallelStartIndex = 0;
-  if (!cachedWorkingModel && chunkSizes.length > 1) {
-    const firstDeck = await generateQuizBatch({
-      topic,
-      difficulty,
-      batchCount: chunkSizes[0],
-      avoidQuestions: [],
-      batchIndex: 1,
+  for (let idx = 0; idx < chunkSizes.length; idx += 1) {
+    const batchSize = chunkSizes[idx];
+    const batchIndex = idx + 1;
+    const batchStart = plannedOffset + 1;
+    const batchEnd = Math.min(targetCount, plannedOffset + batchSize);
+    plannedOffset += batchSize;
+
+    onProgress?.({
+      completed: mergedQuestions.length,
+      total: targetCount,
+      batchStart,
+      batchEnd,
+      batchIndex,
       totalBatches,
+      activeBatches: 1,
     });
-    mergeBatchDeck(firstDeck, true);
-    completedBatches += 1;
-    parallelStartIndex = 1;
-    emitProgress(completedBatches + 1);
-  }
 
-  const remainingJobs = chunkSizes.slice(parallelStartIndex).map((size, idx) => ({
-    size,
-    batchIndex: parallelStartIndex + idx + 1,
-  }));
-
-  if (remainingJobs.length > 0) {
-    await runWithConcurrency(remainingJobs, QUIZ_CONCURRENCY, async (job) => {
-      const deck = await generateQuizBatch({
-        topic,
-        difficulty,
-        batchCount: job.size,
-        avoidQuestions: mergedQuestions.slice(-30).map((q) => q.question),
-        batchIndex: job.batchIndex,
-        totalBatches,
-      });
-      mergeBatchDeck(deck, job.batchIndex === 1);
-      completedBatches += 1;
-      emitProgress(completedBatches);
-      return deck;
-    });
-  }
-
-  if (mergedQuestions.length < targetCount) {
-    const shortfall = Math.min(QUIZ_BATCH_SIZE, targetCount - mergedQuestions.length);
-    emitProgress(totalBatches);
     try {
-      const topUpDeck = await generateQuizBatch({
+      const batchDeck = await generateQuizBatchWithRetry(
+        {
+          topic,
+          difficulty,
+          batchCount: batchSize,
+          avoidQuestions: mergedQuestions.slice(-60).map((q) => q.question),
+          batchIndex,
+          totalBatches,
+        },
+        (retryAttempt, maxRetries, delayMs) => {
+          onProgress?.({
+            completed: mergedQuestions.length,
+            total: targetCount,
+            batchStart,
+            batchEnd,
+            batchIndex,
+            totalBatches,
+            activeBatches: 1,
+            retryAttempt,
+            maxRetries,
+            statusMessage: `Temporary server busy — retrying batch ${batchIndex}/${totalBatches} (attempt ${retryAttempt}/${maxRetries} in ${Math.round(delayMs / 1000)}s)...`,
+          });
+        }
+      );
+
+      mergeBatchDeck(batchDeck, batchIndex === 1);
+
+      onProgress?.({
+        completed: mergedQuestions.length,
+        total: targetCount,
+        batchStart,
+        batchEnd,
+        batchIndex,
+        totalBatches,
+        activeBatches: batchIndex < totalBatches ? 1 : 0,
+      });
+
+      // Short pacing pause between batches prevents burst 503/429 responses
+      if (batchIndex < totalBatches && mergedQuestions.length < targetCount) {
+        await sleep(QUIZ_INTER_BATCH_DELAY_MS);
+      }
+    } catch (err) {
+      const reason =
+        err instanceof Error
+          ? err.message
+          : 'Temporary server unavailability while generating quiz batch.';
+
+      if (mergedQuestions.length > 0) {
+        partialWarning = {
+          requestedCount: targetCount,
+          generatedCount: mergedQuestions.length,
+          failedBatch: batchIndex,
+          totalBatches,
+          reason,
+        };
+        break;
+      }
+
+      throw new Error(reason);
+    }
+  }
+
+  // Optional gentle top-up if duplicate filtering left a small shortfall and no batch failed
+  if (!partialWarning && mergedQuestions.length < targetCount) {
+    const shortfall = Math.min(QUIZ_BATCH_SIZE, targetCount - mergedQuestions.length);
+    onProgress?.({
+      completed: mergedQuestions.length,
+      total: targetCount,
+      batchStart: mergedQuestions.length + 1,
+      batchEnd: targetCount,
+      batchIndex: totalBatches,
+      totalBatches,
+      activeBatches: 1,
+      statusMessage: `Finalizing ${shortfall} extra unique ${shortfall === 1 ? 'question' : 'questions'} (${mergedQuestions.length + 1}–${targetCount} of ${targetCount})...`,
+    });
+    try {
+      const topUpDeck = await generateQuizBatchWithRetry({
         topic,
         difficulty,
         batchCount: shortfall,
-        avoidQuestions: mergedQuestions.slice(-40).map((q) => q.question),
+        avoidQuestions: mergedQuestions.slice(-60).map((q) => q.question),
         batchIndex: totalBatches + 1,
         totalBatches: totalBatches + 1,
       });
@@ -1192,5 +1336,6 @@ export async function generatePracticeQuiz({
     topic,
     difficulty,
     questions: mergedQuestions,
+    ...(partialWarning ? { partialWarning } : {}),
   };
 }
