@@ -834,6 +834,25 @@ async function startServer() {
     }
   });
 
+  // Serve PWA manifest and service worker with standards-compliant headers in dev & prod
+  const pwaRootDir =
+    process.env.NODE_ENV === 'production'
+      ? path.resolve(__dirname, 'dist')
+      : path.resolve(__dirname, 'public');
+
+  app.get('/manifest.json', (_req, res) => {
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(pwaRootDir, 'manifest.json'));
+  });
+
+  app.get('/sw.js', (_req, res) => {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Service-Worker-Allowed', '/');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(path.join(pwaRootDir, 'sw.js'));
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

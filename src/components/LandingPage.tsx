@@ -100,6 +100,13 @@ export function LandingPage({
             <a href="#support" className="hover:text-[#8C1D7D] transition-colors whitespace-nowrap shrink-0">
               Support
             </a>
+            <button
+              type="button"
+              onClick={onOpenPrivacyPolicy}
+              className="hover:text-[#8C1D7D] transition-colors whitespace-nowrap shrink-0"
+            >
+              Privacy
+            </button>
           </nav>
 
           <div className="hidden sm:flex items-center gap-2.5 shrink-0">

@@ -58,7 +58,17 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('/index.html').then((cached) => cached || caches.match('/')))
+        .catch(() =>
+          caches.match('/index.html').then(
+            (cached) =>
+              cached ||
+              caches.match('/') ||
+              new Response('Offline — please reconnect to Superior Learning Hub.', {
+                status: 503,
+                headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+              })
+          )
+        )
     );
     return;
   }
@@ -80,7 +90,7 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => cachedResponse);
+        .catch(() => cachedResponse || Response.error());
 
       return cachedResponse || networkFetch;
     })

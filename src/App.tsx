@@ -261,6 +261,45 @@ export default function App() {
   const [privacyPolicyOpen, setPrivacyPolicyOpen] = useState<boolean>(() =>
     isPrivacyUrlRequested()
   );
+
+  const handleClosePrivacyPolicy = useCallback(() => {
+    setPrivacyPolicyOpen(false);
+    try {
+      const url = new URL(window.location.href);
+      let changed = false;
+      if (url.pathname.toLowerCase() === '/privacy' || url.pathname.toLowerCase() === '/privacy-policy') {
+        url.pathname = '/';
+        changed = true;
+      }
+      if (url.hash.toLowerCase() === '#privacy') {
+        url.hash = '';
+        changed = true;
+      }
+      if (url.searchParams.has('privacy')) {
+        url.searchParams.delete('privacy');
+        changed = true;
+      }
+      if (changed) {
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      // Ignore history API restrictions in embedded previews
+    }
+  }, []);
+
+  useEffect(() => {
+    const syncPrivacyFromUrl = () => {
+      if (isPrivacyUrlRequested()) {
+        setPrivacyPolicyOpen(true);
+      }
+    };
+    window.addEventListener('popstate', syncPrivacyFromUrl);
+    window.addEventListener('hashchange', syncPrivacyFromUrl);
+    return () => {
+      window.removeEventListener('popstate', syncPrivacyFromUrl);
+      window.removeEventListener('hashchange', syncPrivacyFromUrl);
+    };
+  }, []);
   const initialAdminRequested = useMemo(() => isAdminUrlRequested(), []);
   const initialUrlMeetCode = useMemo(() => readMeetCodeFromCurrentUrl(), []);
   const [viewMode, setViewMode] = useState<AppViewMode>(
@@ -1293,7 +1332,7 @@ export default function App() {
         />
         <PrivacyPolicyModal
           open={privacyPolicyOpen}
-          onClose={() => setPrivacyPolicyOpen(false)}
+          onClose={handleClosePrivacyPolicy}
         />
         <OfflineIndicator />
       </>
@@ -1345,7 +1384,7 @@ export default function App() {
         />
         <PrivacyPolicyModal
           open={privacyPolicyOpen}
-          onClose={() => setPrivacyPolicyOpen(false)}
+          onClose={handleClosePrivacyPolicy}
         />
         <OfflineIndicator />
       </>
@@ -2024,7 +2063,7 @@ export default function App() {
 
       <PrivacyPolicyModal
         open={privacyPolicyOpen}
-        onClose={() => setPrivacyPolicyOpen(false)}
+        onClose={handleClosePrivacyPolicy}
       />
       <OfflineIndicator />
     </div>
