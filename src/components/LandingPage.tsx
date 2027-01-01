@@ -196,34 +196,41 @@ export function LandingPage({
       <main id="top" className="flex-1">
         {/* CALM, SPACIOUS HERO SECTION */}
         <section>
-          <div className="max-w-7xl mx-auto px-6 lg:px-10 py-16 lg:py-24 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div className="max-w-7xl mx-auto px-6 lg:px-10 py-14 sm:py-20 lg:py-24 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-5 space-y-6"
+              className="lg:col-span-6 relative isolate flex flex-col justify-center space-y-5 sm:space-y-6"
             >
-              <div className="inline-flex items-center gap-3 pr-4 pl-1.5 py-1.5 rounded-full bg-white border border-[#E9D8EE] shadow-sm">
-                <BrandEmblem size="sm" />
-                <span className="text-xs font-semibold text-[#8C1D7D]">
-                  Superior Learning Hub · Academic Workspace
-                </span>
+              {/* Soft Borderless Light Radial Glow Behind Hero Copy for Contrast */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-x-8 -inset-y-8 -z-10 rounded-full bg-gradient-to-br from-white/80 via-[#FAF7FC]/55 to-transparent blur-2xl"
+              />
+
+              <div>
+                <div className="inline-flex items-center gap-2.5 pr-4 pl-1.5 py-1.5 rounded-full bg-white/85 backdrop-blur-md border border-white/80 ring-1 ring-[#E9D8EE]/70 shadow-xs">
+                  <BrandEmblem size="sm" />
+                  <span className="text-xs font-semibold text-[#8C1D7D]">
+                    Superior Learning Hub · Academic Workspace
+                  </span>
+                </div>
               </div>
 
-              <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-[#16121C] leading-[1.1] max-w-xl [text-shadow:0_2px_18px_rgba(255,255,255,0.9)]">
-                Study clearly, connect by @username, and stay ahead together.
+              <h1 className="font-display text-[2.25rem] sm:text-[2.95rem] lg:text-[3.25rem] font-bold text-[#16121C] leading-[1.08] tracking-[-0.03em] max-w-[16ch] sm:max-w-[18ch] lg:max-w-[16ch] [text-shadow:0_2px_20px_rgba(255,255,255,0.85)]">
+                Study smarter, connect faster, stay on track.
               </h1>
 
-              <p className="text-base sm:text-lg font-medium text-[#2A2433] leading-relaxed max-w-lg [text-shadow:0_1px_14px_rgba(255,255,255,0.9)]">
-                One focused university hub for AI study guidance, instant practice quizzes, real-time
-                peer messaging, and voice or video study sessions.
+              <p className="text-[15px] sm:text-[17px] font-medium text-[#2A2433] leading-relaxed max-w-[44ch] [text-shadow:0_1px_16px_rgba(255,255,255,0.85)]">
+                One workspace for AI study help, instant quizzes, peer chats, and live sessions.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => onOpenAuth('signup')}
-                  className="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] shadow-md shadow-[#8C1D7D]/25 rounded-xl transition-colors whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] shadow-md shadow-[#8C1D7D]/25 rounded-xl transition-colors whitespace-nowrap"
                 >
                   Get Started Free
                   <ArrowRight className="w-4 h-4" />
@@ -231,31 +238,31 @@ export function LandingPage({
                 <button
                   type="button"
                   onClick={() => onOpenAuth('login')}
-                  className="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/50 hover:bg-[#FAF7FC] shadow-sm rounded-xl transition-colors whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-[#1E1B24] bg-white/90 backdrop-blur-sm border border-[#E9D8EE] hover:border-[#8C1D7D]/50 hover:bg-white shadow-sm rounded-xl transition-colors whitespace-nowrap"
                 >
                   Login
                 </button>
               </div>
             </motion.div>
 
-            {/* Enlarged, Harmoniously Proportioned Academic Workspace Preview Card */}
+            {/* Crisp Floating Glass Academic Workspace Preview Widget */}
             <motion.div
               id="workspace"
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-7 w-full"
+              className="lg:col-span-6 w-full flex items-center"
             >
-              <div className="lg:ml-auto w-full max-w-xl bg-white/98 rounded-3xl p-7 sm:p-8 shadow-[0_24px_60px_rgba(30,27,36,0.14)] border border-[#E9D8EE] space-y-5">
+              <div className="lg:ml-auto w-full max-w-xl bg-white/85 backdrop-blur-md rounded-[24px] p-5 sm:p-6 shadow-[0_20px_50px_rgba(30,27,36,0.11)] border border-[#E9D8EE]/85 ring-1 ring-white/70 space-y-3.5">
                 {/* Preview Header */}
-                <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#F1E6F5]">
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <Avatar src={ASSETS.ayesha} name="Ayesha Tariq" size="lg" />
+                <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-[#E9D8EE]/70">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Avatar src={ASSETS.ayesha} name="Ayesha Tariq" size="md" />
                     <div className="min-w-0">
-                      <p className="text-base font-semibold text-[#1E1B24] truncate">
+                      <p className="text-sm sm:text-[15px] font-semibold text-[#1E1B24] truncate">
                         Ayesha Tariq
                       </p>
-                      <p className="text-xs font-mono text-[#8C1D7D] mt-0.5">
+                      <p className="text-[11px] sm:text-xs font-mono text-[#8C1D7D] truncate">
                         @ayesha_tariq · SE 301 · Superior University
                       </p>
                     </div>
@@ -263,81 +270,81 @@ export function LandingPage({
                   <button
                     type="button"
                     onClick={() => onOpenAuth('login')}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#8C1D7D] hover:text-[#7A186D] bg-[#F4EEF8] hover:bg-[#ECE0F4] px-3.5 py-2 rounded-xl transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#8C1D7D] hover:text-[#7A186D] bg-[#F4EEF8]/90 hover:bg-[#ECE0F4] px-3 py-1.5 rounded-xl transition-colors whitespace-nowrap shrink-0"
                   >
                     Open workspace →
                   </button>
                 </div>
 
                 {/* Snapshot Metrics Row */}
-                <div className="grid grid-cols-3 gap-3 tabular-nums">
-                  <div className="p-4 rounded-2xl bg-[#FAF7FC] border border-[#E9D8EE]/85">
-                    <p className="text-xs text-[#787086]">Study Streak</p>
-                    <p className="font-display text-lg sm:text-xl font-bold text-[#1E1B24] mt-1">
+                <div className="grid grid-cols-3 gap-2.5 tabular-nums">
+                  <div className="p-3 rounded-2xl bg-white/75 border border-[#E9D8EE]/75">
+                    <p className="text-[11px] text-[#787086]">Study Streak</p>
+                    <p className="font-display text-base sm:text-lg font-bold text-[#1E1B24] mt-0.5">
                       9 Days
                     </p>
                   </div>
-                  <div className="p-4 rounded-2xl bg-[#FAF7FC] border border-[#E9D8EE]/85">
-                    <p className="text-xs text-[#787086]">Quizzes Passed</p>
-                    <p className="font-display text-lg sm:text-xl font-bold text-[#8C1D7D] mt-1">
+                  <div className="p-3 rounded-2xl bg-white/75 border border-[#E9D8EE]/75">
+                    <p className="text-[11px] text-[#787086]">Quizzes Passed</p>
+                    <p className="font-display text-base sm:text-lg font-bold text-[#8C1D7D] mt-0.5">
                       14 / 15
                     </p>
                   </div>
-                  <div className="p-4 rounded-2xl bg-[#FAF7FC] border border-[#E9D8EE]/85">
-                    <p className="text-xs text-[#787086]">Weekly Focus</p>
-                    <p className="font-display text-lg sm:text-xl font-bold text-[#1E1B24] mt-1">
+                  <div className="p-3 rounded-2xl bg-white/75 border border-[#E9D8EE]/75">
+                    <p className="text-[11px] text-[#787086]">Weekly Focus</p>
+                    <p className="font-display text-base sm:text-lg font-bold text-[#1E1B24] mt-0.5">
                       18.5 hrs
                     </p>
                   </div>
                 </div>
 
                 {/* AI Study Snippet */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-[#F4EEF8]/80 border border-[#E9D8EE] space-y-2">
+                <div className="p-3.5 sm:p-4 rounded-2xl bg-[#F4EEF8]/70 border border-[#E9D8EE]/80 space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-[#8C1D7D] inline-flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4" />
+                      <Sparkles className="w-3.5 h-3.5" />
                       AI Study Assistant
                     </span>
-                    <span className="text-xs font-medium text-[#787086]">Exam Prep Plan</span>
+                    <span className="text-[11px] font-medium text-[#787086]">Exam Prep Plan</span>
                   </div>
-                  <p className="text-sm text-[#1E1B24] leading-relaxed">
+                  <p className="text-xs sm:text-[13px] text-[#1E1B24] leading-relaxed">
                     Dynamic Programming review scheduled: 5 recurrence practice questions ready for
                     your CS 301 & SE 301 midterm preparation.
                   </p>
                 </div>
 
                 {/* Peer @username Chat & Call Strip */}
-                <div className="pt-1 flex items-center justify-between gap-3 rounded-2xl bg-[#FAF7FC] border border-[#E9D8EE]/80 px-4 py-3.5">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar src={ASSETS.bilal} name="Bilal Ahmed" size="md" />
+                <div className="flex items-center justify-between gap-3 rounded-2xl bg-white/75 border border-[#E9D8EE]/75 px-3.5 py-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Avatar src={ASSETS.bilal} name="Bilal Ahmed" size="sm" />
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#1E1B24] truncate">
+                      <p className="text-xs sm:text-sm font-semibold text-[#1E1B24] truncate">
                         Bilal Ahmed{' '}
-                        <span className="font-mono text-xs font-normal text-[#8C1D7D]">
+                        <span className="font-mono text-[11px] font-normal text-[#8C1D7D]">
                           @bilal_ahmed
                         </span>
                       </p>
-                      <p className="text-xs text-[#787086] truncate mt-0.5">
+                      <p className="text-[11px] text-[#787086] truncate">
                         Shared CS301_DP_Notes.pdf · 1.4 MB
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       aria-label="Sign in for voice call"
                       onClick={() => onOpenAuth('login')}
-                      className="p-2.5 rounded-xl bg-white border border-[#E9D8EE] text-[#524B5E] hover:text-[#8C1D7D] hover:border-[#8C1D7D]/40 transition-colors"
+                      className="p-2 rounded-xl bg-white border border-[#E9D8EE] text-[#524B5E] hover:text-[#8C1D7D] hover:border-[#8C1D7D]/40 transition-colors"
                     >
-                      <Phone className="w-4 h-4" />
+                      <Phone className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
                       aria-label="Sign in for video call"
                       onClick={() => onOpenAuth('login')}
-                      className="p-2.5 rounded-xl bg-[#8C1D7D] hover:bg-[#7A186D] text-white transition-colors"
+                      className="p-2 rounded-xl bg-[#8C1D7D] hover:bg-[#7A186D] text-white transition-colors"
                     >
-                      <Video className="w-4 h-4" />
+                      <Video className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
