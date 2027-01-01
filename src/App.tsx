@@ -32,9 +32,12 @@ import { BrandEmblem, BrandLogo } from './components/BrandLogo';
 import { ChatHubView } from './components/ChatHubView';
 import { CommunityView } from './components/CommunityView';
 import { LandingPage } from './components/LandingPage';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { OpportunitiesView } from './components/OpportunitiesView';
 import { OverviewView } from './components/OverviewView';
+import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { ProfileView } from './components/ProfileView';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { QuizCornerView } from './components/QuizCornerView';
 import { StudyMeetView } from './components/StudyMeetView';
 import { StudyPlannerView } from './components/StudyPlannerView';
@@ -237,7 +240,27 @@ function isAdminUrlRequested(): boolean {
   }
 }
 
+function isPrivacyUrlRequested(): boolean {
+  try {
+    const path = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.toLowerCase();
+    const privacyParam = new URLSearchParams(window.location.search).get('privacy')?.toLowerCase();
+    return (
+      path === '/privacy' ||
+      path === '/privacy-policy' ||
+      hash === '#privacy' ||
+      privacyParam === '1' ||
+      privacyParam === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
+  const [privacyPolicyOpen, setPrivacyPolicyOpen] = useState<boolean>(() =>
+    isPrivacyUrlRequested()
+  );
   const initialAdminRequested = useMemo(() => isAdminUrlRequested(), []);
   const initialUrlMeetCode = useMemo(() => readMeetCodeFromCurrentUrl(), []);
   const [viewMode, setViewMode] = useState<AppViewMode>(
@@ -1257,59 +1280,75 @@ export default function App() {
   // VIEW 1: PUBLIC LANDING FRONT PAGE
   if (viewMode === 'landing') {
     return (
-      <LandingPage
-        opportunities={opportunities}
-        onOpenAuth={(mode) => {
-          setAuthInitialMode(mode);
-          setViewMode('auth');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onSubmitContact={handleLandingContactSubmit}
-      />
+      <>
+        <LandingPage
+          opportunities={opportunities}
+          onOpenAuth={(mode) => {
+            setAuthInitialMode(mode);
+            setViewMode('auth');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenPrivacyPolicy={() => setPrivacyPolicyOpen(true)}
+          onSubmitContact={handleLandingContactSubmit}
+        />
+        <PrivacyPolicyModal
+          open={privacyPolicyOpen}
+          onClose={() => setPrivacyPolicyOpen(false)}
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
   // VIEW 2: AUTHENTICATION SCREEN (WITH SPECIAL USERNAME)
   if (viewMode === 'auth') {
     return (
-      <AuthView
-        initialMode={authInitialMode}
-        currentUser={profile}
-        onCompleteAuth={(updated, isSupaAuth) => {
-          setProfile((prev) => {
-            const merged = { ...prev, ...updated };
-            return {
-              ...merged,
-              role: resolveAccountRole(merged),
-            };
-          });
-          if (isSupaAuth) {
-            setIsSupabaseAuthenticated(true);
-          } else if (updated.username && updated.fullName) {
-            const isRegisteredAdmin = isDesignatedAdmin({
-              username: updated.username,
-              email: updated.email || profile.email,
+      <>
+        <AuthView
+          initialMode={authInitialMode}
+          currentUser={profile}
+          onOpenPrivacyPolicy={() => setPrivacyPolicyOpen(true)}
+          onCompleteAuth={(updated, isSupaAuth) => {
+            setProfile((prev) => {
+              const merged = { ...prev, ...updated };
+              return {
+                ...merged,
+                role: resolveAccountRole(merged),
+              };
             });
-            setAdminUsers((prev) => [
-              {
-                id: `u-${Date.now()}`,
-                fullName: updated.fullName!,
-                username: updated.username!,
-                university: updated.university || 'Superior University',
+            if (isSupaAuth) {
+              setIsSupabaseAuthenticated(true);
+            } else if (updated.username && updated.fullName) {
+              const isRegisteredAdmin = isDesignatedAdmin({
+                username: updated.username,
                 email: updated.email || profile.email,
-                major: updated.university || 'Undergraduate',
-                role: isRegisteredAdmin ? 'Admin' : 'Student',
-                status: 'Active',
-                joinedAt: 'Just now',
-              },
-              ...prev,
-            ]);
-          }
-          setActiveTab(pendingMeetCode ? 'meet' : 'overview');
-          setViewMode('dashboard');
-        }}
-        onReturnToLanding={() => setViewMode('landing')}
-      />
+              });
+              setAdminUsers((prev) => [
+                {
+                  id: `u-${Date.now()}`,
+                  fullName: updated.fullName!,
+                  username: updated.username!,
+                  university: updated.university || 'Superior University',
+                  email: updated.email || profile.email,
+                  major: updated.university || 'Undergraduate',
+                  role: isRegisteredAdmin ? 'Admin' : 'Student',
+                  status: 'Active',
+                  joinedAt: 'Just now',
+                },
+                ...prev,
+              ]);
+            }
+            setActiveTab(pendingMeetCode ? 'meet' : 'overview');
+            setViewMode('dashboard');
+          }}
+          onReturnToLanding={() => setViewMode('landing')}
+        />
+        <PrivacyPolicyModal
+          open={privacyPolicyOpen}
+          onClose={() => setPrivacyPolicyOpen(false)}
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
@@ -1437,13 +1476,25 @@ export default function App() {
         {renderSidebarNav(sidebarCollapsed)}
 
         <div className="p-2.5 border-t border-[#E9D8EE] space-y-1">
+          <PWAInstallButton compact={sidebarCollapsed} fullWidth />
+          <button
+            type="button"
+            title={sidebarCollapsed ? 'Privacy Policy' : undefined}
+            onClick={() => setPrivacyPolicyOpen(true)}
+            className={`w-full flex items-center ${
+              sidebarCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+            } min-h-[38px] py-2 rounded-xl text-xs font-medium text-[#524B5E] hover:bg-[#F4EEF8] hover:text-[#8C1D7D] transition-colors whitespace-nowrap`}
+          >
+            <ShieldCheck className="w-4 h-4 shrink-0 text-[#8E849D]" />
+            {!sidebarCollapsed && <span>Privacy Policy</span>}
+          </button>
           <button
             type="button"
             title={sidebarCollapsed ? 'Back to Public Landing' : undefined}
             onClick={() => setViewMode('landing')}
             className={`w-full flex items-center ${
               sidebarCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-            } py-2 rounded-xl text-xs font-medium text-[#524B5E] hover:bg-[#F4EEF8] hover:text-[#8C1D7D] transition-colors whitespace-nowrap`}
+            } min-h-[38px] py-2 rounded-xl text-xs font-medium text-[#524B5E] hover:bg-[#F4EEF8] hover:text-[#8C1D7D] transition-colors whitespace-nowrap`}
           >
             <Home className="w-4 h-4 shrink-0 text-[#8E849D]" />
             {!sidebarCollapsed && <span>Back to Landing Page</span>}
@@ -1465,20 +1516,32 @@ export default function App() {
                 type="button"
                 aria-label="Close navigation"
                 onClick={() => setMobileNavOpen(false)}
-                className="p-2 text-[#524B5E] hover:text-[#1E1B24] rounded-lg"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[#524B5E] hover:text-[#1E1B24] rounded-xl"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             {renderSidebarNav(false, () => setMobileNavOpen(false))}
-            <div className="p-3 border-t border-[#E9D8EE]">
+            <div className="p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-[#E9D8EE] space-y-1.5">
+              <PWAInstallButton fullWidth />
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  setPrivacyPolicyOpen(true);
+                }}
+                className="w-full min-h-[42px] flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-[#524B5E] hover:bg-[#F4EEF8] hover:text-[#8C1D7D] rounded-xl"
+              >
+                <ShieldCheck className="w-4 h-4 text-[#8E849D]" />
+                Privacy Policy
+              </button>
               <button
                 type="button"
                 onClick={() => {
                   setMobileNavOpen(false);
                   setViewMode('landing');
                 }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-[#524B5E] hover:bg-[#F4EEF8] hover:text-[#8C1D7D] rounded-xl"
+                className="w-full min-h-[42px] flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-[#524B5E] hover:bg-[#F4EEF8] hover:text-[#8C1D7D] rounded-xl"
               >
                 <Home className="w-4 h-4 text-[#8E849D]" />
                 Back to Landing Page
@@ -1495,14 +1558,14 @@ export default function App() {
         }`}
       >
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-20 h-16 bg-white/90 backdrop-blur-md border-b border-[#E9D8EE] shadow-xs shadow-[#8C1D7D]/[0.03] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-4">
+        <header className="sticky top-0 z-20 h-16 bg-white/90 backdrop-blur-md border-b border-[#E9D8EE] shadow-xs shadow-[#8C1D7D]/[0.03] px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2.5 sm:gap-4">
           {/* Left: Mobile menu + mobile logo + Global Search */}
-          <div className="flex items-center gap-2.5 sm:gap-3 flex-1 max-w-lg min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 max-w-lg min-w-0">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-[#524B5E] hover:text-[#1E1B24] hover:bg-[#FAF7FC] rounded-xl transition-colors shrink-0"
+              className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 inline-flex items-center justify-center text-[#524B5E] hover:text-[#1E1B24] hover:bg-[#FAF7FC] rounded-xl transition-colors shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -1765,6 +1828,17 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => {
+                      setPrivacyPolicyOpen(true);
+                      setProfileMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs font-medium text-[#524B5E] hover:bg-[#FAF7FC] hover:text-[#1E1B24] rounded-xl flex items-center gap-2"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#8E849D]" />
+                    Privacy Policy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       setAuthInitialMode('signup');
                       setViewMode('auth');
                       setProfileMenuOpen(false);
@@ -1947,6 +2021,12 @@ export default function App() {
           </motion.div>
         </main>
       </div>
+
+      <PrivacyPolicyModal
+        open={privacyPolicyOpen}
+        onClose={() => setPrivacyPolicyOpen(false)}
+      />
+      <OfflineIndicator />
     </div>
   );
 }

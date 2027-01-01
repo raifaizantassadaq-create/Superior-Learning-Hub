@@ -19,10 +19,12 @@ import { ASSETS } from '../data/mockData';
 import type { OpportunityItem } from '../types';
 import { Avatar } from './Avatar';
 import { BrandEmblem, BrandLogo } from './BrandLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LandingPageProps {
   opportunities: OpportunityItem[];
   onOpenAuth: (initialMode: 'login' | 'signup') => void;
+  onOpenPrivacyPolicy: () => void;
   onSubmitContact: (payload: {
     name: string;
     email: string;
@@ -33,6 +35,7 @@ interface LandingPageProps {
 
 export function LandingPage({
   onOpenAuth,
+  onOpenPrivacyPolicy,
   onSubmitContact,
 }: LandingPageProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -100,17 +103,18 @@ export function LandingPage({
           </nav>
 
           <div className="hidden sm:flex items-center gap-2.5 shrink-0">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={() => onOpenAuth('login')}
-              className="px-4 py-2 text-sm font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/45 hover:bg-[#FAF7FC] rounded-xl transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[40px] px-4 py-2 text-sm font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] hover:border-[#8C1D7D]/45 hover:bg-[#FAF7FC] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
               Login
             </button>
             <button
               type="button"
               onClick={() => onOpenAuth('signup')}
-              className="px-4 py-2 text-sm font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[40px] px-4 py-2 text-sm font-medium text-white bg-[#8C1D7D] hover:bg-[#7A186D] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
               Sign Up
             </button>
@@ -120,7 +124,7 @@ export function LandingPage({
             type="button"
             aria-label="Toggle navigation menu"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="sm:hidden p-2 text-[#524B5E] hover:text-[#1E1B24] rounded-xl"
+            className="sm:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[#524B5E] hover:text-[#1E1B24] rounded-xl"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -133,25 +137,36 @@ export function LandingPage({
               <a
                 href="#features"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-lg hover:bg-[#FAF7FC] hover:text-[#8C1D7D]"
+                className="min-h-[44px] flex items-center px-3 py-2 rounded-lg hover:bg-[#FAF7FC] hover:text-[#8C1D7D]"
               >
                 Features
               </a>
               <a
                 href="#workspace"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-lg hover:bg-[#FAF7FC] hover:text-[#8C1D7D]"
+                className="min-h-[44px] flex items-center px-3 py-2 rounded-lg hover:bg-[#FAF7FC] hover:text-[#8C1D7D]"
               >
                 Workspace
               </a>
               <a
                 href="#support"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded-lg hover:bg-[#FAF7FC] hover:text-[#8C1D7D]"
+                className="min-h-[44px] flex items-center px-3 py-2 rounded-lg hover:bg-[#FAF7FC] hover:text-[#8C1D7D]"
               >
                 Support
               </a>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenPrivacyPolicy();
+                }}
+                className="min-h-[44px] flex items-center text-left px-3 py-2 rounded-lg hover:bg-[#FAF7FC] hover:text-[#8C1D7D]"
+              >
+                Privacy Policy
+              </button>
             </div>
+            <PWAInstallButton fullWidth />
             <div className="pt-3 border-t border-[#F1E6F5] grid grid-cols-2 gap-2.5">
               <button
                 type="button"
@@ -159,7 +174,7 @@ export function LandingPage({
                   setMobileMenuOpen(false);
                   onOpenAuth('login');
                 }}
-                className="py-2.5 text-sm font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] rounded-xl"
+                className="min-h-[44px] py-2.5 text-sm font-medium text-[#1E1B24] bg-white border border-[#E9D8EE] rounded-xl"
               >
                 Login
               </button>
@@ -169,7 +184,7 @@ export function LandingPage({
                   setMobileMenuOpen(false);
                   onOpenAuth('signup');
                 }}
-                className="py-2.5 text-sm font-medium text-white bg-[#8C1D7D] rounded-xl"
+                className="min-h-[44px] py-2.5 text-sm font-medium text-white bg-[#8C1D7D] rounded-xl"
               >
                 Sign Up
               </button>
@@ -726,6 +741,13 @@ export function LandingPage({
               className="hover:text-[#8C1D7D] transition-colors"
             >
               Login
+            </button>
+            <button
+              type="button"
+              onClick={onOpenPrivacyPolicy}
+              className="py-1 font-medium text-[#524B5E] hover:text-[#8C1D7D] transition-colors"
+            >
+              Privacy Policy
             </button>
             <span>© {new Date().getFullYear()} Superior Learning Hub</span>
           </div>

@@ -29,6 +29,7 @@ interface AuthViewProps {
   currentUser: StudentProfile;
   onCompleteAuth: (updated: Partial<StudentProfile>, isSupabaseAuth?: boolean) => void;
   onReturnToLanding: () => void;
+  onOpenPrivacyPolicy?: () => void;
 }
 
 export function AuthView({
@@ -36,6 +37,7 @@ export function AuthView({
   currentUser,
   onCompleteAuth,
   onReturnToLanding,
+  onOpenPrivacyPolicy,
 }: AuthViewProps) {
   const [mode, setMode] = useState<'signup' | 'login'>(initialMode);
   const [fullName, setFullName] = useState('');
@@ -487,7 +489,7 @@ export function AuthView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full mt-2 py-2.5 px-4 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-60 text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center justify-center gap-2"
+                className="w-full min-h-[44px] mt-2 py-2.5 px-4 bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-60 text-white text-sm font-medium rounded-xl transition-colors inline-flex items-center justify-center gap-2"
               >
                 {submitting ? (
                   <>
@@ -505,6 +507,20 @@ export function AuthView({
                   </>
                 )}
               </button>
+
+              {onOpenPrivacyPolicy && (
+                <p className="text-center text-xs text-[#787086] pt-1">
+                  By continuing, you acknowledge our{' '}
+                  <button
+                    type="button"
+                    onClick={onOpenPrivacyPolicy}
+                    className="font-medium text-[#8C1D7D] hover:underline py-1"
+                  >
+                    Privacy Policy
+                  </button>
+                  .
+                </p>
+              )}
             </form>
           </div>
         </motion.section>

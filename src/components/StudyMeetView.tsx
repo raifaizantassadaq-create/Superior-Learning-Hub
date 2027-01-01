@@ -809,12 +809,12 @@ export function StudyMeetView({
           : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
 
     return (
-      <div className="space-y-3 sm:space-y-4 min-w-0">
+      <div className="-mt-4 -mb-4 -mx-2 sm:m-0 h-[calc(100dvh-4.2rem)] sm:h-auto flex flex-col sm:space-y-4 min-w-0">
         {/* Main Room Card */}
-        <div className="bg-white border border-[#E9D8EE] rounded-2xl shadow-sm shadow-[#8C1D7D]/[0.05] overflow-hidden flex flex-col min-w-0">
-          {/* Compact Single-Row Top Meeting Bar (No Overlapping Floating Bars) */}
-          <div className="px-3 sm:px-4 py-2.5 border-b border-[#E9D8EE] bg-white flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
+        <div className="bg-white border border-[#E9D8EE] rounded-2xl shadow-sm shadow-[#8C1D7D]/[0.05] overflow-hidden flex flex-col flex-1 min-h-0 min-w-0">
+          {/* Compact Single-Row Top Meeting Bar (Touch-Friendly, No Overlapping Floating Bars) */}
+          <div className="px-2.5 sm:px-4 py-2 border-b border-[#E9D8EE] bg-white flex items-center justify-between gap-2 min-w-0 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-[#F4EEF8] border border-[#E9D8EE] text-[#8C1D7D] shrink-0">
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
@@ -847,7 +847,7 @@ export function StudyMeetView({
                 onClick={() => void handleCopyInviteLink(activeRoomCode, 'room')}
                 title="Copy meeting link"
                 aria-label="Copy meeting link"
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium border active:scale-[0.98] transition-all whitespace-nowrap ${
                   copiedTarget === 'room'
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                     : 'bg-[#F4EEF8] border-[#E9D8EE] text-[#8C1D7D] hover:bg-[#ECE0F4]'
@@ -855,12 +855,12 @@ export function StudyMeetView({
               >
                 {copiedTarget === 'room' ? (
                   <>
-                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <Check className="w-4 h-4 shrink-0" />
                     <span className="hidden sm:inline">Copied</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                    <Copy className="w-4 h-4 shrink-0" />
                     <span className="hidden sm:inline">Copy Link</span>
                   </>
                 )}
@@ -873,9 +873,9 @@ export function StudyMeetView({
                   onClick={() => setChatShareOpen((prev) => (prev === 'room' ? null : 'room'))}
                   title="Send meeting link in chat"
                   aria-label="Send meeting link in chat"
-                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium bg-white border border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium bg-white border border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40 hover:bg-[#FAF7FC] active:scale-[0.98] transition-all whitespace-nowrap"
                 >
-                  <MessageSquareShare className="w-3.5 h-3.5 text-[#8C1D7D] shrink-0" />
+                  <MessageSquareShare className="w-4 h-4 text-[#8C1D7D] shrink-0" />
                   <span className="hidden sm:inline">Send in Chat</span>
                 </button>
 
@@ -959,9 +959,9 @@ export function StudyMeetView({
               <button
                 type="button"
                 onClick={() => exitRoomCleanly()}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-medium transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-[0.98] text-white text-xs font-medium transition-all whitespace-nowrap"
               >
-                <PhoneOff className="w-3.5 h-3.5 shrink-0" />
+                <PhoneOff className="w-4 h-4 shrink-0" />
                 <span>Leave</span>
               </button>
             </div>
@@ -1028,10 +1028,10 @@ export function StudyMeetView({
           {/* Responsive Video Stage + Collapsible In-Room Live Chat Layout */}
           <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden bg-[#14111A]">
             {/* Primary Video & Screen-Share Stage */}
-            <div className="flex-1 min-w-0 min-h-[55dvh] lg:min-h-[60dvh] p-3 sm:p-4 flex flex-col gap-3 overflow-y-auto">
-              {/* Screen-Share Priority Layout: Large Primary Stage */}
+            <div className="flex-1 min-w-0 min-h-0 sm:min-h-[55dvh] lg:min-h-[60dvh] p-2.5 sm:p-4 flex flex-col gap-2.5 sm:gap-3 overflow-y-auto">
+              {/* Screen-Share Priority Layout: Enlarged Primary Stage */}
               {activeScreenShare && (
-                <div className="flex-1 min-h-[52dvh] lg:min-h-[54dvh] w-full rounded-2xl overflow-hidden bg-[#0C0A10] border border-[#8C1D7D]/55 flex flex-col">
+                <div className="flex-1 min-h-[38dvh] sm:min-h-[50dvh] lg:min-h-[54dvh] w-full rounded-2xl overflow-hidden bg-[#0C0A10] border border-[#8C1D7D]/55 flex flex-col">
                   <div className="px-3 py-1.5 bg-[#1E1929] border-b border-white/10 flex items-center justify-between gap-2 text-xs text-white shrink-0">
                     <span className="inline-flex items-center gap-1.5 font-medium truncate">
                       <MonitorUp className="w-3.5 h-3.5 text-[#E5A7DC] shrink-0" />
@@ -1045,7 +1045,7 @@ export function StudyMeetView({
                       <button
                         type="button"
                         onClick={stopScreenShare}
-                        className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-medium shrink-0"
+                        className="min-h-[34px] px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-medium shrink-0"
                       >
                         Stop Sharing
                       </button>
@@ -1068,19 +1068,19 @@ export function StudyMeetView({
                 </div>
               )}
 
-              {/* Participant Cards: Minimized Scrollable Strip when Screen Sharing or 3+ Members */}
+              {/* Participant Cards: Touch-Scrollable Minimized Strip when Screen Sharing or 3+ Members */}
               {(() => {
                 const useMinimizedCards = Boolean(activeScreenShare) || participants.length > 2;
                 const containerClasses = activeScreenShare
-                  ? 'shrink-0 max-h-[160px] overflow-y-auto pr-0.5'
+                  ? 'shrink-0 overflow-x-auto no-scrollbar sm:overflow-x-visible sm:max-h-[160px] sm:overflow-y-auto pr-0.5'
                   : participants.length > 2
                     ? 'flex-1 max-h-[56dvh] overflow-y-auto pr-0.5'
                     : 'flex-1 flex flex-col justify-center';
                 const gridClasses = activeScreenShare
-                  ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2'
+                  ? 'flex snap-x snap-mandatory gap-2 pb-0.5 sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 sm:pb-0'
                   : participants.length > 2
-                    ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5'
-                    : `grid ${tileGridCols} gap-3`;
+                    ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-2.5'
+                    : `grid ${tileGridCols} gap-2.5 sm:gap-3`;
 
                 return (
                   <div className={containerClasses}>
@@ -1106,10 +1106,10 @@ export function StudyMeetView({
                             key={participant.peerId}
                             className={`relative overflow-hidden bg-[#1E1929] border transition-colors ${
                               activeScreenShare
-                                ? 'h-[86px] sm:h-[98px] rounded-xl'
+                                ? 'w-28 shrink-0 snap-start h-[76px] sm:w-auto sm:h-[96px] rounded-xl'
                                 : useMinimizedCards
-                                  ? 'h-[120px] sm:h-[142px] rounded-xl'
-                                  : 'aspect-video min-h-[190px] sm:min-h-[220px] rounded-2xl'
+                                  ? 'h-[112px] sm:h-[142px] rounded-xl'
+                                  : 'aspect-video min-h-[175px] sm:min-h-[220px] rounded-2xl'
                             } ${
                               participant.handRaised
                                 ? 'border-amber-400/80 ring-1 ring-amber-400/40'
@@ -1285,9 +1285,9 @@ export function StudyMeetView({
             {liveChatOpen && (
               <aside
                 aria-label="In-room live chat"
-                className="w-full lg:w-80 xl:w-88 max-h-[42dvh] lg:max-h-none border-t lg:border-t-0 lg:border-l border-[#E9D8EE] bg-white flex flex-col shrink-0 min-h-0"
+                className="w-full lg:w-80 xl:w-88 h-[38dvh] max-h-[340px] lg:h-auto lg:max-h-none border-t lg:border-t-0 lg:border-l border-[#E9D8EE] bg-white flex flex-col shrink-0 min-h-0"
               >
-                <div className="px-3.5 py-2.5 border-b border-[#F1E6F5] bg-white flex items-center justify-between gap-2 shrink-0">
+                <div className="px-3.5 py-2 border-b border-[#F1E6F5] bg-white flex items-center justify-between gap-2 shrink-0">
                   <div className="flex items-center gap-2 min-w-0">
                     <MessageSquare className="w-4 h-4 text-[#8C1D7D] shrink-0" />
                     <h3 className="text-xs font-semibold text-[#1E1B24] truncate">
@@ -1301,7 +1301,7 @@ export function StudyMeetView({
                     type="button"
                     aria-label="Close live chat"
                     onClick={() => setLiveChatOpen(false)}
-                    className="p-1 text-[#787086] hover:text-[#1E1B24] hover:bg-[#FAF7FC] rounded-lg transition-colors"
+                    className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-[#787086] hover:text-[#1E1B24] hover:bg-[#FAF7FC] rounded-lg transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1352,7 +1352,7 @@ export function StudyMeetView({
 
                 <form
                   onSubmit={handleSendRoomChat}
-                  className="p-2.5 border-t border-[#E9D8EE] bg-white flex items-center gap-2 shrink-0"
+                  className="p-2 border-t border-[#E9D8EE] bg-white flex items-center gap-2 shrink-0"
                 >
                   <input
                     type="text"
@@ -1360,30 +1360,30 @@ export function StudyMeetView({
                     onChange={(e) => setRoomChatDraft(e.target.value)}
                     placeholder="Message everyone in room..."
                     aria-label="Room live chat message"
-                    className="flex-1 min-w-0 px-3 py-2 text-[16px] md:text-xs bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
+                    className="flex-1 min-w-0 min-h-[44px] px-3 py-2 text-[16px] md:text-xs bg-[#FAF7FC] border border-[#E9D8EE] rounded-xl text-[#1E1B24] placeholder:text-[#8E849D] focus:bg-white focus:border-[#8C1D7D] focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={!roomChatDraft.trim()}
                     aria-label="Send live chat message"
-                    className="h-9 w-9 inline-flex items-center justify-center rounded-xl bg-[#8C1D7D] hover:bg-[#7A186D] disabled:opacity-50 text-white transition-colors shrink-0"
+                    className="h-11 w-11 inline-flex items-center justify-center rounded-xl bg-[#8C1D7D] hover:bg-[#7A186D] active:scale-[0.98] disabled:opacity-50 text-white transition-all shrink-0"
                   >
-                    <Send className="w-3.5 h-3.5" />
+                    <Send className="w-4 h-4" />
                   </button>
                 </form>
               </aside>
             )}
           </div>
 
-          {/* Clean Bottom Controls Bar (Responsive & Uncluttered) */}
-          <div className="shrink-0 px-2.5 sm:px-4 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:pb-2.5 border-t border-[#E9D8EE] bg-white flex flex-wrap items-center justify-center sm:justify-between gap-2">
+          {/* Touch-Friendly Bottom Controls Bar (44px+ Mobile Targets & Safe-Area Inset) */}
+          <div className="shrink-0 px-2.5 sm:px-4 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:py-2.5 sm:pb-2.5 border-t border-[#E9D8EE] bg-white flex flex-wrap items-center justify-center sm:justify-between gap-1.5 sm:gap-2">
             {/* Primary Media & Host Permission Controls */}
             <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
               {/* Mic Toggle */}
               <button
                 type="button"
                 onClick={() => void handleToggleMic()}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border active:scale-[0.98] transition-all whitespace-nowrap ${
                   micOn
                     ? 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
                     : 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100/70'
@@ -1398,7 +1398,7 @@ export function StudyMeetView({
                 type="button"
                 onClick={() => void handleToggleCamera()}
                 title={camOn ? 'Turn off camera' : 'Turn on camera'}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border active:scale-[0.98] transition-all whitespace-nowrap ${
                   camOn
                     ? 'bg-[#F4EEF8] border-[#8C1D7D]/50 text-[#8C1D7D]'
                     : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
@@ -1407,7 +1407,7 @@ export function StudyMeetView({
                 {camOn ? (
                   <>
                     <Video className="w-4 h-4" />
-                    <span>Camera On</span>
+                    <span>Cam On</span>
                   </>
                 ) : (
                   <>
@@ -1422,7 +1422,7 @@ export function StudyMeetView({
                 <button
                   type="button"
                   onClick={() => void handleToggleScreenShare()}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border active:scale-[0.98] transition-all whitespace-nowrap ${
                     screenSharing
                       ? 'bg-[#8C1D7D] border-[#8C1D7D] text-white'
                       : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
@@ -1436,7 +1436,7 @@ export function StudyMeetView({
                   ) : (
                     <>
                       <MonitorUp className="w-4 h-4 text-[#8C1D7D]" />
-                      <span>Share Screen</span>
+                      <span>Share</span>
                     </>
                   )}
                 </button>
@@ -1445,7 +1445,7 @@ export function StudyMeetView({
                   type="button"
                   disabled
                   title="Only the Meeting Host can share their screen"
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border cursor-not-allowed whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border cursor-not-allowed whitespace-nowrap ${
                     hostIsSharingRemote
                       ? 'bg-[#F4EEF8] border-[#8C1D7D]/30 text-[#8C1D7D]'
                       : 'bg-[#FAF7FC] border-[#E9D8EE] text-[#8E849D]'
@@ -1459,7 +1459,8 @@ export function StudyMeetView({
                   ) : (
                     <>
                       <Lock className="w-3.5 h-3.5" />
-                      <span>Share (Host only)</span>
+                      <span className="hidden sm:inline">Share (Host only)</span>
+                      <span className="sm:hidden">Host Share</span>
                     </>
                   )}
                 </button>
@@ -1473,14 +1474,14 @@ export function StudyMeetView({
                 type="button"
                 onClick={() => setLiveChatOpen((prev) => !prev)}
                 aria-expanded={liveChatOpen}
-                className={`relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                className={`relative inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium border active:scale-[0.98] transition-all whitespace-nowrap ${
                   liveChatOpen
                     ? 'bg-[#F4EEF8] border-[#8C1D7D]/50 text-[#8C1D7D]'
                     : 'bg-white border-[#E9D8EE] text-[#1E1B24] hover:border-[#8C1D7D]/40'
                 }`}
               >
                 <MessageSquare className="w-4 h-4 text-[#8C1D7D]" />
-                <span>Live Chat</span>
+                <span>Chat</span>
                 {unreadChatCount > 0 && !liveChatOpen && (
                   <span className="ml-0.5 px-1.5 py-0.5 min-w-[18px] text-[10px] font-mono font-bold rounded-full bg-[#8C1D7D] text-white leading-none text-center tabular-nums">
                     {unreadChatCount > 99 ? '99+' : unreadChatCount}
@@ -1491,7 +1492,8 @@ export function StudyMeetView({
               <button
                 type="button"
                 onClick={handleToggleRaiseHand}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                aria-label={handRaised ? 'Lower hand' : 'Raise hand'}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl text-xs font-medium border active:scale-[0.98] transition-all whitespace-nowrap ${
                   handRaised
                     ? 'bg-amber-50 border-amber-300 text-amber-800'
                     : 'bg-white border-[#E9D8EE] text-[#524B5E] hover:border-[#8C1D7D]/40'
@@ -1504,7 +1506,8 @@ export function StudyMeetView({
               <button
                 type="button"
                 onClick={() => setParticipantsOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                aria-label="Toggle participants list"
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl text-xs font-medium border active:scale-[0.98] transition-all whitespace-nowrap ${
                   participantsOpen
                     ? 'bg-[#F4EEF8] border-[#8C1D7D]/40 text-[#8C1D7D]'
                     : 'bg-white border-[#E9D8EE] text-[#524B5E] hover:border-[#8C1D7D]/40'
@@ -1518,10 +1521,10 @@ export function StudyMeetView({
                 <button
                   type="button"
                   onClick={() => setConfirmEndAll((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium bg-red-50 hover:bg-red-100 active:scale-[0.98] border border-red-200 text-red-700 transition-all whitespace-nowrap"
                 >
                   <PhoneOff className="w-3.5 h-3.5" />
-                  <span>End for All</span>
+                  <span>End All</span>
                 </button>
               )}
             </div>

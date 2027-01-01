@@ -1159,7 +1159,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
           <button
             type="button"
             onClick={() => setSpeed((prev) => (prev === 'standard' ? 'fast' : 'standard'))}
-            className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 text-[11px] font-medium rounded-lg border active:scale-[0.98] transition-all whitespace-nowrap shrink-0 ${
               speed === 'fast'
                 ? 'bg-[#F4EEF8] border-[#8C1D7D]/60 text-[#8C1D7D]'
                 : 'bg-white border-[#E9D8EE] text-[#524B5E]'
@@ -1182,7 +1182,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
                 aria-checked={voiceLanguage === opt.id}
                 title={opt.title}
                 onClick={() => setVoiceLanguage(opt.id)}
-                className={`px-1.5 py-0.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
+                className={`min-h-[32px] px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
                   voiceLanguage === opt.id
                     ? 'bg-white text-[#8C1D7D] shadow-xs'
                     : 'text-[#524B5E] hover:text-[#1E1B24]'
@@ -1196,7 +1196,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
           <button
             type="button"
             onClick={handleResetChat}
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-lg hover:border-[#8C1D7D]/40 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 text-[11px] font-medium text-[#524B5E] bg-white border border-[#E9D8EE] rounded-lg hover:border-[#8C1D7D]/40 active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
           >
             <RotateCcw className="w-3 h-3 shrink-0" />
             <span>New Chat</span>
@@ -1632,17 +1632,17 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
           ) : (
             <form
               onSubmit={handleSubmit}
-              className="px-2.5 py-2 md:p-4 md:pt-2.5 flex flex-row items-end gap-1.5 md:gap-2.5 min-w-0"
+              className="px-2.5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:p-4 md:pt-2.5 flex flex-row items-end gap-1.5 md:gap-2.5 min-w-0"
             >
-              {/* Multimodal & Direct Voice Action Buttons (inline beside textarea on mobile & desktop) */}
-              <div className="flex items-center gap-1 md:gap-1.5 shrink-0 pb-0.5 md:pb-0">
+              {/* Multimodal & Direct Voice Action Buttons (44px tall touch targets on mobile & desktop) */}
+              <div className="flex items-center gap-1 md:gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setCameraOpen(true)}
                   disabled={loading}
                   title="Capture photo with camera"
                   aria-label="Capture photo with camera"
-                  className="h-10 w-9 md:h-11 md:w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-all duration-150"
+                  className="h-11 w-10 md:h-11 md:w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] active:scale-[0.98] disabled:opacity-50 transition-all duration-150"
                 >
                   <Camera className="w-4 h-4" />
                 </button>
@@ -1653,7 +1653,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
                   disabled={loading}
                   title="Attach photo, PDF, or text file"
                   aria-label="Attach photo, PDF, or text file"
-                  className="h-10 w-9 md:h-11 md:w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-all duration-150"
+                  className="h-11 w-10 md:h-11 md:w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#524B5E] hover:border-[#8C1D7D]/50 hover:text-[#8C1D7D] hover:bg-[#F4EEF8] active:scale-[0.98] disabled:opacity-50 transition-all duration-150"
                 >
                   <Paperclip className="w-4 h-4" />
                 </button>
@@ -1664,7 +1664,7 @@ export function AIAssistantView({ onSaveToNotes }: AIAssistantViewProps) {
                   disabled={loading}
                   title="Record & send direct Urdu / English voice message"
                   aria-label="Record direct voice message"
-                  className="h-10 w-9 md:h-11 md:w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#8C1D7D] hover:border-[#8C1D7D] hover:bg-[#F4EEF8] disabled:opacity-50 transition-all duration-150"
+                  className="h-11 w-10 md:h-11 md:w-11 inline-flex items-center justify-center rounded-xl border border-[#E9D8EE] bg-[#FAF7FC] text-[#8C1D7D] hover:border-[#8C1D7D] hover:bg-[#F4EEF8] active:scale-[0.98] disabled:opacity-50 transition-all duration-150"
                 >
                   <Mic className="w-4 h-4" />
                 </button>
